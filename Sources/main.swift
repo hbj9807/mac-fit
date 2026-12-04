@@ -5,6 +5,12 @@ import UserNotifications
 let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("MacFit", isDirectory: true)
 
+/// "1.1 (2026-12-04 14:30)". 만든 시각까지 있어 같은 번호라도 구분된다.
+let appVersion: String = {
+    let i = Bundle.main.infoDictionary ?? [:]
+    return "\(i["CFBundleShortVersionString"] as? String ?? "?") (\(i["MFBuildDate"] as? String ?? "개발용"))"
+}()
+
 func writeReport(_ store: Store, to url: URL) throws {
     let m = Machine()
     let tpl = try String(contentsOf: Bundle.main.url(forResource: "report", withExtension: "html")
@@ -12,7 +18,7 @@ func writeReport(_ store: Store, to url: URL) throws {
     let r = Advisor.report(samples: try store.samples(), apps: try store.apps(), oldDays: try store.oldDays(),
                            machine: "\(m.chip) · RAM \(m.ramGB)GB · macOS \(m.os.majorVersion).\(m.os.minorVersion)",
                            ramGB: m.ramGB, cores: m.cores, diskGB: m.diskGB)
-    try ReportPage.html(r, template: tpl).write(to: url, atomically: true, encoding: .utf8)
+    try ReportPage.html(r, template: tpl, version: appVersion).write(to: url, atomically: true, encoding: .utf8)
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
@@ -26,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var readyUnseen: Bool {      // 결과가 준비됐지만 아직 리포트를 열지 않음
         UserDefaults.standard.bool(forKey: "ready") && !UserDefaults.standard.bool(forKey: "readySeen")
     }
-    private var paused = false
+    private var paused = false, showingStatus = false
     private var lastError: String?      // 메인 스레드에서만 접근
     private var lastSaved: Date?
 
@@ -128,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         loginItem = add("맥을 켤 때 자동 실행", #selector(toggleLogin))
         _ = add("기록 모두 지우기…", #selector(wipe))
         m.addItem(.separator())
+        m.addItem(NSMenuItem(title: "버전 \(appVersion)", action: nil, keyEquivalent: ""))
         _ = add("종료", #selector(quit))
         item.menu = m
     }
@@ -136,15 +143,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "맥북 사용량 기록")
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
-        if let e = lastError { status.title = "저장 실패: \(e)" }
-        else if readyUnseen { status.title = "결과가 나왔습니다. 리포트를 열어 보세요" }
-        else if paused { status.title = "기록을 멈췄습니다" }
-        else if let t = lastSaved {
-            let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
-            status.title = "기록 중 · 마지막 저장 \(f.string(from: t))"
-        } else { status.title = "기록 준비 중" }
+        status.title = statusText()
         pauseItem.title = paused ? "기록 다시 시작" : "기록 멈추기"
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    }
+
+    /// 켜져 있을 때 앱을 다시 열면 상태 창을 띄운다. 메뉴 막대 아이콘이 숨겨져 있어도 쓸 수 있다.
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard item != nil, !showingStatus else { return false }
+        showingStatus = true
+        DispatchQueue.main.async { self.showStatus(); self.showingStatus = false }
+        return false
+    }
+    private func showStatus() {
+        let a = NSAlert()
+        a.messageText = "MacFit이 켜져 있습니다"
+        a.informativeText = """
+        \(statusText())
+        버전 \(appVersion)
+
+        메뉴 막대에 아이콘이 안 보이면 메뉴 막대 설정에서 MacFit을 켜 주세요. 아이콘이 없어도 기록은 계속됩니다.
+        """
+        a.addButton(withTitle: "리포트 보기")
+        a.addButton(withTitle: "닫기").keyEquivalent = "\u{1b}"
+        a.addButton(withTitle: "메뉴 막대 설정 열기")
+        NSApp.activate(ignoringOtherApps: true)
+        switch a.runModal() {
+        case .alertFirstButtonReturn: openReport()
+        case .alertThirdButtonReturn:
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!)
+        default: break
+        }
+    }
+    private func statusText() -> String {
+        if let e = lastError { return "저장 실패: \(e)" }
+        if readyUnseen { return "결과가 나왔습니다. 리포트를 열어 보세요" }
+        if paused { return "기록을 멈췄습니다" }
+        if let t = lastSaved {
+            let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+            return "기록 중 · 마지막 저장 \(f.string(from: t))"
+        }
+        return "기록 준비 중"
     }
 
     @objc private func openReport() {

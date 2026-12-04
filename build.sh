@@ -17,6 +17,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc "${FLAGS[@]}" Sources/*.swift -o "$APP/Contents/MacOS/MacFit"
 cp Resources/report.html "$APP/Contents/Resources/"
 cp Info.plist "$APP/Contents/"
+# 고칠 때마다 Info.plist의 버전을 올린다. 만든 날짜는 자동으로 들어간다.
+plutil -insert MFBuildDate -string "$(date '+%Y-%m-%d %H:%M')" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 ditto -c -k --norsrc --noextattr --keepParent "$APP" build/MacFit.zip
