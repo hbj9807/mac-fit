@@ -237,7 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 }
 
-// 개발용: MacFit --collect <초> <db>, MacFit --report <db> <html>
+// 개발용: MacFit --collect <초> <db>, MacFit --report <db> <html>, MacFit --login status|on|off
 let args = CommandLine.arguments
 if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
     let store = try Store(path: args[3])
@@ -250,6 +250,12 @@ if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
 } else if args.count == 4, args[1] == "--report" {
     do { try writeReport(try Store(path: args[2]), to: URL(fileURLWithPath: args[3])) }
     catch { FileHandle.standardError.write(Data(error.localizedDescription.utf8)); exit(1) }
+} else if args.count == 3, args[1] == "--login" {   // status, on, off
+    do {
+        if args[2] == "on" { try SMAppService.mainApp.register() }
+        if args[2] == "off" { try SMAppService.mainApp.unregister() }
+        print(SMAppService.mainApp.status == .enabled ? "on" : "off")
+    } catch { print("실패: \(error.localizedDescription)"); exit(1) }
 } else {
     let app = NSApplication.shared
     let delegate = AppDelegate()
