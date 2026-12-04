@@ -36,6 +36,7 @@ final class Collector {
     private var lastSwapBytes: Double?
     private var lastProc: [Int32: Double] = [:]
     private var lastGPU: [UInt64: Double] = [:]
+    private var lastThreads: [Int32: [UInt64: Double]] = [:]   // 바쁜 프로세스의 스레드별 누적 CPU 시간
 
     init(onSample: @escaping (Sample, [AppSample]) -> Void) { self.onSample = onSample }
 
@@ -61,7 +62,7 @@ final class Collector {
         }
     }
     private func reset() {
-        lastDate = nil; lastCPU = nil; lastSwapBytes = nil; lastProc = [:]; lastGPU = [:]
+        lastDate = nil; lastCPU = nil; lastSwapBytes = nil; lastProc = [:]; lastGPU = [:]; lastThreads = [:]
         gpuReadings = []; ticks = 0
     }
     private func tick() {
@@ -115,6 +116,8 @@ final class Collector {
             group[name] = a
         }
         let cores = Double(ProcessInfo.processInfo.processorCount)
+        var threadsNow: [Int32: [UInt64: Double]] = [:]
+        s.frontHot = 0
         for p in procs {
             let name = Self.owner(pid: p.pid, path: p.path)
             names[p.pid] = name
@@ -122,7 +125,16 @@ final class Collector {
             // 누적값이 줄었다면 pid가 재사용된 것이다.
             let used = p.cpuSec >= prev ? p.cpuSec - prev : p.cpuSec
             add(name, cpu: min(100, 100 * used / (dt * cores)), mem: p.memMB)
+            // 코어 하나의 30%도 안 쓴 프로세스는 볼 필요가 없다.
+            if used / dt >= 0.3, let t = Self.threadSeconds(p.pid) {
+                threadsNow[p.pid] = t
+                if name == s.front, let before = lastThreads[p.pid] {
+                    let top = t.map { $0.value - (before[$0.key] ?? 0) }.max() ?? 0
+                    s.frontHot = max(s.frontHot, min(100, 100 * top / dt))
+                }
+            }
         }
+        lastThreads = threadsNow
         for g in gpuNow {
             guard let name = names[g.pid] else { continue }
             let prev = lastGPU[g.id] ?? 0
@@ -154,7 +166,9 @@ final class Collector {
 
     private static func memory() -> (used: Double, demand: Double, swapUsed: Double, swapIO: Double, pressure: Int) {
         var v = vm_statistics64()
-        var n = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.size / MemoryLayout<integer_t>.size)
+        // 새 SDK의 구조체는 지금 macOS가 아는 것보다 크다. 쓰는 마지막 항목까지만 요청한다.
+        let end = MemoryLayout<vm_statistics64>.offset(of: \.total_uncompressed_pages_in_compressor)! + 8
+        var n = mach_msg_type_number_t(end / MemoryLayout<integer_t>.size)
         _ = withUnsafeMutablePointer(to: &v) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) {
                 host_statistics64(hostPort, HOST_VM_INFO64, $0, &n)
@@ -270,6 +284,22 @@ final class Collector {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
         }
         return rc == 0 ? Double(r.ri_phys_footprint) / 1_048_576 : nil
+    }
+
+    /// 스레드별 누적 CPU 시간(초). 본인 소유 프로세스만 읽힌다.
+    static func threadSeconds(_ pid: Int32) -> [UInt64: Double]? {
+        var ids = [UInt64](repeating: 0, count: 4096)
+        let n = proc_pidinfo(pid, PROC_PIDLISTTHREADS, 0, &ids, Int32(ids.count * 8))
+        guard n > 0 else { return nil }
+        var out: [UInt64: Double] = [:]
+        let size = Int32(MemoryLayout<proc_threadinfo>.size)
+        for id in ids.prefix(Int(n) / 8) {
+            var t = proc_threadinfo()
+            if proc_pidinfo(pid, PROC_PIDTHREADINFO, id, &t, size) == size {
+                out[id] = Double(t.pth_user_time + t.pth_system_time) / 1e9
+            }
+        }
+        return out
     }
 
     // Safari 탭처럼 시스템 프로세스로 뜨는 것을 원래 앱에 묶는다. 없으면 건너뛴다.

@@ -12,7 +12,7 @@ struct Verdict: Codable {
     var advice: String
 }
 /// 구매 후보를 비교할 기준. min은 지금처럼 쓸 수 있는 최소, 나머지는 권장값이다.
-struct Need: Codable { var ramGB, minRamGB: Int; var better, fan: Bool; var diskGB: Int; var usedGB: Double }
+struct Need: Codable { var ramGB, minRamGB: Int; var better, fan, newer: Bool; var diskGB: Int; var usedGB: Double }
 struct Spec: Codable { var label, value, why, now: String }
 struct AppRow: Codable {
     var name: String
@@ -53,13 +53,14 @@ enum Advisor {
     static let minHours = 20.0, minDays = 5
     static let ramOptions = [8, 16, 24, 32, 48, 64, 96, 128]
     static let diskOptions = [256, 512, 1000, 2000, 4000, 8000]
-    static let cpuFull = 80.0, gpuFull = 85.0, swapBusy = 2.0   // %, %, MB/s
+    static let cpuFull = 80.0, gpuFull = 85.0, coreFull = 85.0, swapBusy = 2.0   // %, %, MB/s
 
     static func ready(hours: Double, days: Int) -> Bool { hours >= minHours && days >= minDays }
     static func ramTight(_ s: Sample) -> Bool { s.pressure >= 2 || s.swapMBps >= swapBusy }
 
     static func causes(_ s: Sample) -> [String] {
         (ramTight(s) ? ["RAM"] : []) + (s.cpu >= cpuFull ? ["CPU"] : [])
+            + (s.cpu < cpuFull && s.frontHot >= coreFull ? ["코어 하나"] : [])
             + (s.gpu >= gpuFull ? ["GPU"] : []) + (s.thermal >= 2 ? ["발열"] : [])
     }
 
@@ -79,7 +80,7 @@ enum Advisor {
             for s in g { for a in appsAt[s.ts] ?? [] { load[a.name, default: 0] += byRAM ? a.memMB : a.cpu + a.gpu } }
             let start = g[0].ts - g[0].dt
             return Episode(ts: start, firstSample: g[0].ts, minutes: (g[g.count - 1].ts - start) / 60,
-                           cause: ["RAM", "CPU", "GPU", "발열"].filter(hit.contains).joined(separator: " + "),
+                           cause: ["RAM", "CPU", "코어 하나", "GPU", "발열"].filter(hit.contains).joined(separator: " + "),
                            cpu: avg(\.cpu), gpu: avg(\.gpu), demandGB: avg(\.memDemandMB) / 1024,
                            topApps: load.sorted { $0.value > $1.value }.prefix(3).map(\.key))
         }
@@ -194,6 +195,32 @@ enum Advisor {
                 : "\(cpuLevel == .warn ? "가끔" : "자주") 힘에 부칩니다. \(perDay(cpuShare))",
             evidence: "\(cores)개 코어를 80% 넘게 쓴 시간 \(pct(cpuShare))", advice: cpuAdvice))
 
+        // 코어 하나의 속도. 앞에 띄운 앱만 세므로 기다리는 시간에 가깝다.
+        let coreSamples = ss.filter { $0.frontHot >= 0 }
+        let coreSec = coreSamples.reduce(0) { $0 + $1.dt }
+        var newer = false
+        if coreSec >= 3600 {
+            let full = coreSamples.filter { $0.cpu < cpuFull && $0.frontHot >= coreFull }
+            let sh = full.reduce(0) { $0 + $1.dt } / coreSec
+            let lv = grade(sh, 0.03, 0.10)
+            newer = lv == .bad
+            var by: [String: Double] = [:]
+            for s in full { by[s.front, default: 0] += s.dt }
+            let top = by.max { $0.value < $1.value }.flatMap { $0.value / (sh * coreSec) >= 0.7 ? $0.key : nil }
+            verdicts.append(Verdict(key: "core", title: "코어 하나", level: lv,
+                question: "한 가지 일을 빨리 끝내나요?",
+                plain: lv == .ok ? "네, 앱 하나를 쓸 때 빠릅니다."
+                    : "\(lv == .warn ? "가끔" : "자주") 기다리게 합니다. \(perDay(sh))",
+                evidence: "앞에 띄운 앱이 코어 하나를 85% 넘게 쓴 시간 \(pct(sh)), 측정한 시간 "
+                    + String(format: "%.1f시간", coreSec / 3600),
+                advice: lv == .ok ? "지금 칩의 속도로 충분합니다"
+                    : lv == .warn ? "더 최신 세대 칩이면 조금 빨라집니다"
+                    : "코어가 많은 칩보다 최신 세대 칩을 권합니다"))
+            if lv != .ok, let t = top {
+                fixes.append("\(t): 이 앱을 쓸 때 코어 하나가 꽉 차는 일이 많습니다. 업데이트를 확인하고, 무거운 파일이나 탭, 확장 기능을 줄여 보세요.")
+            }
+        }
+
         // GPU
         let gpuShare = share { $0.gpu >= gpuFull }
         let gpuLevel = grade(gpuShare, 0.03, 0.10)
@@ -277,12 +304,12 @@ enum Advisor {
         buckets.append(Bucket(label: "48GB 초과", share: share { $0.memDemandMB / 1024 > 48 }))
 
         let fan = thermalLevel == .bad, better = betterCPU || betterGPU
-        let upgrade = ramLevel != .ok || fan || better
+        let upgrade = ramLevel != .ok || fan || better || newer
         let headline: String
         if !confident {
             headline = "아직 기록이 부족합니다. 아래는 임시 결과입니다"
         } else if upgrade {
-            headline = "다음 맥북은 RAM \(ram)GB" + (better ? ", 상위 칩" : "") + (fan ? ", 팬 있는 모델" : "") + (fan || better ? "을 권합니다" : "를 권합니다")
+            headline = "다음 맥북은 RAM \(ram)GB" + (newer ? ", 최신 세대" + (better ? "의 상위 칩" : " 칩") : better ? ", 상위 칩" : "") + (fan ? ", 팬 있는 모델" : "") + (fan || better || newer ? "을 권합니다" : "를 권합니다")
         } else if fixes.isEmpty && ram > ramGB {
             headline = "지금도 쓸 만합니다. 새로 산다면 RAM \(ram)GB를 권합니다"
         } else if fixes.isEmpty {
@@ -295,13 +322,13 @@ enum Advisor {
                       needHours: minHours, needDays: minDays,
                       specs: [Spec(label: "RAM", value: "\(ram)GB", why: "앱을 여러 개 켜 두는 공간",
                                    now: ram > ramGB ? "지금 \(ramGB)GB보다 크게" : "지금과 같음"),
-                              Spec(label: "칩", value: better ? "상위 칩(Pro급)" : "기본 칩", why: "작업을 처리하는 속도",
-                                   now: better ? "지금보다 강하게" : "지금과 같은 등급"),
+                              Spec(label: "칩", value: (newer ? "최신 세대 " : "") + (better ? "상위 칩(Pro급)" : "기본 칩"), why: "작업을 처리하는 속도",
+                                   now: newer ? "지금보다 새로운 세대로" : better ? "지금보다 강하게" : "지금과 같은 등급"),
                               Spec(label: "냉각", value: fan ? "팬 있는 모델" : "팬 없어도 됨", why: "열을 식히는 방식",
                                    now: fan ? "Air보다 Pro" : "Air로 충분"),
                               Spec(label: "저장 공간", value: "\(diskLabel(disk)) 이상", why: "사진과 파일을 담는 공간",
                                    now: String(format: "지금 %.0fGB 사용", used))],
-                      need: Need(ramGB: ram, minRamGB: ramLevel == .ok ? min(ramGB, ram) : ram, better: better, fan: fan,
+                      need: Need(ramGB: ram, minRamGB: ramLevel == .ok ? min(ramGB, ram) : ram, better: better, fan: fan, newer: newer,
                                  diskGB: disk, usedGB: used),
                       verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,
                       views: views, apps: rows, episodeCount: found.count,

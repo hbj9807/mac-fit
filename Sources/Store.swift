@@ -17,6 +17,7 @@ struct Sample {
     var present: Bool = true      // 사용자가 쓰는 중이었는지
     var diskUsedGB: Double = 0
     var front: String = ""
+    var frontHot: Double = -1     // 앞에 띄운 앱에서 가장 바쁜 작업이 코어 하나를 쓴 비율. -1은 재지 않은 기록
 }
 
 struct AppSample {
@@ -39,11 +40,15 @@ final class Store {
         try exec("""
         CREATE TABLE IF NOT EXISTS sample(ts REAL PRIMARY KEY, dt REAL, cpu REAL, gpu REAL, mem_used REAL,
           mem_demand REAL, swap_used REAL, swap_mbps REAL, pressure INT, thermal INT, low_power INT,
-          present INT, disk_used REAL, front TEXT);
+          present INT, disk_used REAL, front TEXT, front_hot REAL);
         CREATE TABLE IF NOT EXISTS app(ts REAL, name TEXT, cpu REAL, gpu REAL, mem REAL);
         CREATE TABLE IF NOT EXISTS day(day REAL PRIMARY KEY, json TEXT);
         CREATE INDEX IF NOT EXISTS app_ts ON app(ts);
         """)
+        // 1.3 이하에서 만든 기록에는 front_hot 열이 없다.
+        var has = false
+        try query("SELECT COUNT(*) FROM pragma_table_info('sample') WHERE name='front_hot'") { has = sqlite3_column_int($0, 0) > 0 }
+        if !has { try exec("ALTER TABLE sample ADD COLUMN front_hot REAL") }
     }
     deinit { sqlite3_close(db) }
 
@@ -90,9 +95,9 @@ final class Store {
         try exec("BEGIN")
         do {
             for (s, apps) in batch {
-                try run("INSERT OR REPLACE INTO sample VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                try run("INSERT OR REPLACE INTO sample VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         [s.ts, s.dt, s.cpu, s.gpu, s.memUsedMB, s.memDemandMB, s.swapUsedMB, s.swapMBps,
-                         s.pressure, s.thermal, s.lowPower ? 1 : 0, s.present ? 1 : 0, s.diskUsedGB, s.front])
+                         s.pressure, s.thermal, s.lowPower ? 1 : 0, s.present ? 1 : 0, s.diskUsedGB, s.front, s.frontHot])
                 for a in apps {
                     try run("INSERT INTO app VALUES(?,?,?,?,?)", [a.ts, a.name, a.cpu, a.gpu, a.memMB])
                 }
@@ -151,7 +156,8 @@ final class Store {
             out.append(Sample(ts: d(0), dt: d(1), cpu: d(2), gpu: d(3), memUsedMB: d(4), memDemandMB: d(5),
                               swapUsedMB: d(6), swapMBps: d(7), pressure: n(8), thermal: n(9),
                               lowPower: n(10) == 1, present: n(11) == 1, diskUsedGB: d(12),
-                              front: sqlite3_column_text(s, 13).map { String(cString: $0) } ?? ""))
+                              front: sqlite3_column_text(s, 13).map { String(cString: $0) } ?? "",
+                              frontHot: sqlite3_column_type(s, 14) == SQLITE_NULL ? -1 : d(14)))
         }
         return out
     }

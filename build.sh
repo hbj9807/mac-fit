@@ -23,5 +23,7 @@ cp Info.plist "$APP/Contents/"
 plutil -insert MFBuildDate -string "$(date '+%Y-%m-%d %H:%M')" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
+# 덮어쓰면 예전 파일에 붙은 격리 표시가 새 앱까지 따라가므로 새로 만든다.
+rm -f build/MacFit.zip
 ditto -c -k --norsrc --noextattr --keepParent "$APP" build/MacFit.zip
 echo "완료: build/MacFit.zip"

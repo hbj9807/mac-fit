@@ -5,7 +5,7 @@ var failed = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "  ok   \(what)" : "  FAIL \(what)"); if !ok { failed += 1 } }
 
 struct Gen {
-    var days = 7, demandGB = 12.0, tight = 0.0, cpu = 0.0, gpu = 0.0, hot = 0.0, disk = 200.0, runaway = false, cleanupDay = Int.max
+    var days = 7, demandGB = 12.0, tight = 0.0, cpu = 0.0, gpu = 0.0, hot = 0.0, disk = 200.0, runaway = false, cleanupDay = Int.max, core = -1.0
     func make() -> ([Sample], [AppSample]) {
         var ss: [Sample] = [], aa: [AppSample] = []
         let cal = Calendar.current
@@ -17,6 +17,7 @@ struct Gen {
             var s = Sample(); s.ts = ts
             s.cpu = r < cpu ? 93 : 12 + 20 * r
             s.gpu = r < gpu ? 95 : 8 + 15 * r
+            if core >= 0 { s.frontHot = r < core ? 99 : 20 }
             s.thermal = r < hot ? 2 : 0
             let cleaned = d >= cleanupDay
             s.pressure = r < (cleaned ? tight / 4 : tight) ? 2 : 1
@@ -68,6 +69,25 @@ r = Gen(cpu: 0.15, runaway: true).report()
 check(spec(r, "칩") == "기본 칩" && r.fixes.contains { $0.hasPrefix("SyncHelper") }, "백그라운드 앱이면 앱부터 점검")
 r = Gen(cpu: 0.15, hot: 0.15).report()
 check(spec(r, "냉각") == "팬 있는 모델" && spec(r, "칩") == "기본 칩", "발열 동반이면 냉각 우선")
+
+print("코어 하나")
+r = Gen(core: 0.15).report()
+check(level(r, "core") == .bad && r.need.newer && !r.need.better, "자주 꽉 차면 최신 세대, 상위 칩은 아님")
+check(r.headline == "다음 맥북은 RAM 16GB, 최신 세대 칩을 권합니다" && spec(r, "칩") == "최신 세대 기본 칩", "제목과 권장 칩")
+check(r.episodes.first?.cause == "코어 하나", "느려진 순간에도 표시")
+r = Gen(core: 0.05).report()
+check(level(r, "core") == .warn && !r.need.newer, "가끔이면 권장 사양은 그대로")
+check(level(Gen(core: 0).report(), "core") == .ok && !Gen().report().verdicts.contains { $0.key == "core" }, "괜찮은 경우와 재지 않은 옛 기록")
+r = Gen(cpu: 0.15, core: 0.15).report()
+check(level(r, "core") == .ok && r.need.better && !r.need.newer, "모든 코어가 바쁘면 코어 수 문제")
+do {
+    let y = Process(); y.executableURL = URL(fileURLWithPath: "/usr/bin/yes"); y.standardOutput = FileHandle.nullDevice
+    try y.run(); sleep(1)
+    let a = Collector.threadSeconds(y.processIdentifier)!, t0 = Date(); sleep(2)
+    let b = Collector.threadSeconds(y.processIdentifier)!, dt = Date().timeIntervalSince(t0); y.terminate()
+    let top = b.map { $0.value - (a[$0.key] ?? 0) }.max()! / dt
+    check(top > 0.8 && top < 1.1, String(format: "실제 측정: 코어 하나를 꽉 채운 프로그램 %.0f%%", top * 100))
+}
 
 print("쉬운 설명")
 check(Advisor.perDay(0.12) == "하루 8시간 쓴다면 약 58분입니다." && Advisor.perDay(0.25).contains("2.0시간") && Advisor.perDay(0.001).contains("1분도"), "비율을 하루 시간으로")
@@ -143,6 +163,16 @@ try st.insert([(s[0], a.filter { $0.ts == s[0].ts }), (s[1], [])])
 let back = try st.samples()
 check(back.count == 2 && back[0].cpu == s[0].cpu && back[0].front == s[0].front, "쓰고 다시 읽기")
 check(try st.apps().count == 3, "앱 기록")
+do {    // 1.3에서 만든 기록 파일
+    let p = NSTemporaryDirectory() + "macfit-old.db"; try? FileManager.default.removeItem(atPath: p)
+    let q = Process(); q.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+    q.arguments = [p, "CREATE TABLE sample(ts REAL PRIMARY KEY, dt REAL, cpu REAL, gpu REAL, mem_used REAL, mem_demand REAL, swap_used REAL, swap_mbps REAL, pressure INT, thermal INT, low_power INT, present INT, disk_used REAL, front TEXT); INSERT INTO sample VALUES(1,30,5,0,0,0,0,0,1,0,0,1,1,'A');"]
+    try q.run(); q.waitUntilExit()
+    let o = try Store(path: p); var n = s[0]; n.frontHot = 42; try o.insert([(n, [])])
+    let x = try Store(path: p).samples()
+    check(x.count == 2 && x[0].frontHot == -1 && x[0].front == "A" && x[1].frontHot == 42, "옛 기록을 이어서 씀")
+    for e in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: p + e) }
+}
 let pg = try st.progress()
 check(abs(pg.hours - 60.0 / 3600) < 1e-9 && pg.days == 1, "기록 진행 계산")
 let dayStart = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: s[0].ts)).timeIntervalSince1970
@@ -178,7 +208,7 @@ if CommandLine.arguments.contains("perf") {
 if CommandLine.arguments.count > 1 {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1])
     let tpl = try String(contentsOf: URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74).report(), template: tpl)
+    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06).report(), template: tpl)
         .write(to: dir.appendingPathComponent("sample.html"), atomically: true, encoding: .utf8)
 }
 print(failed == 0 ? "모두 통과" : "\(failed)건 실패"); exit(failed == 0 ? 0 : 1)

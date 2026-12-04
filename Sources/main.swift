@@ -129,6 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
         m.addItem(status); m.addItem(.separator())
         _ = add("리포트 보기", #selector(openReport))
+        let send = NSMenuItem(title: "리포트 보내기", action: nil, keyEquivalent: ""), sub = NSMenu()
+        for (t, a) in [("맥으로 (펼쳐 볼 수 있는 파일)…", #selector(sendToMac)), ("휴대폰으로 (PDF)…", #selector(sendToPhone))] {
+            let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; sub.addItem(i)
+        }
+        send.submenu = sub; m.addItem(send)
         m.addItem(.separator())
         pauseItem = add("기록 멈추기", #selector(togglePause))
         loginItem = add("맥을 켤 때 자동 실행", #selector(toggleLogin))
@@ -190,9 +195,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         return "기록 준비 중"
     }
 
-    @objc private func openReport() {
+    /// 기록이 쌓이면 계산에 RAM을 수백 MB 쓰므로, 끝나면 사라지는 별도 프로세스에서 만든다.
+    private func buildReport(_ then: @escaping (URL) -> Void) {
         let url = home.appendingPathComponent("report.html")
-        // 기록이 쌓이면 계산에 RAM을 수백 MB 쓰므로, 끝나면 사라지는 별도 프로세스에서 만든다.
         let p = Process(), err = Pipe()
         p.executableURL = Bundle.main.executableURL
         p.arguments = ["--report", home.appendingPathComponent("usage.db").path, url.path]
@@ -200,16 +205,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         p.terminationHandler = { p in
             let msg = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             DispatchQueue.main.async {
-                if p.terminationStatus == 0 {
-                    NSWorkspace.shared.open(url)
-                    if UserDefaults.standard.bool(forKey: "ready") {
-                        UserDefaults.standard.set(true, forKey: "readySeen"); self.refreshIcon()
-                    }
-                }
-                else { self.alert("리포트를 만들지 못했습니다", msg) }
+                if p.terminationStatus == 0 { then(url) } else { self.alert("리포트를 만들지 못했습니다", msg) }
             }
         }
         do { try p.run() } catch { alert("리포트를 만들지 못했습니다", error.localizedDescription) }
+    }
+    @objc private func openReport() {
+        buildReport { url in
+            NSWorkspace.shared.open(url)
+            if UserDefaults.standard.bool(forKey: "ready") {
+                UserDefaults.standard.set(true, forKey: "readySeen"); self.refreshIcon()
+            }
+        }
+    }
+
+    /// 받는 사람이 알아보기 쉬운 이름으로 임시 폴더에 둔다.
+    private func shareFile(_ ext: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MacFit", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let u = dir.appendingPathComponent("맥북 리포트 \(f.string(from: Date())).\(ext)")
+        try? FileManager.default.removeItem(at: u)
+        return u
+    }
+    @objc private func sendToMac() {
+        buildReport { url in
+            do { let u = try self.shareFile("html"); try FileManager.default.copyItem(at: url, to: u); self.share(u) }
+            catch { self.alert("리포트를 보내지 못했습니다", error.localizedDescription) }
+        }
+    }
+    @objc private func sendToPhone() {
+        buildReport { url in
+            do {
+                let u = try self.shareFile("pdf")
+                PDFMaker().make(from: url, to: u) { e in
+                    if let e { self.alert("PDF를 만들지 못했습니다", e.localizedDescription) } else { self.share(u) }
+                }
+            } catch { self.alert("리포트를 보내지 못했습니다", error.localizedDescription) }
+        }
+    }
+    private func share(_ url: URL) {
+        guard let b = item.button else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        NSSharingServicePicker(items: [url]).show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
     }
     @objc private func togglePause() {
         paused.toggle()
@@ -241,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 }
 
-// 개발용: MacFit --collect <초> <db>, MacFit --report <db> <html>, MacFit --login status|on|off
+// 개발용: MacFit --collect <초> <db>, MacFit --report <db> <html>, --pdf <html> <pdf>, MacFit --login status|on|off
 let args = CommandLine.arguments
 if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
     let store = try Store(path: args[3])
@@ -254,6 +292,11 @@ if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
 } else if args.count == 4, args[1] == "--report" {
     do { try writeReport(try Store(path: args[2]), to: URL(fileURLWithPath: args[3])) }
     catch { FileHandle.standardError.write(Data(error.localizedDescription.utf8)); exit(1) }
+} else if args.count == 4, args[1] == "--pdf" {
+    var result: Error??
+    PDFMaker().make(from: URL(fileURLWithPath: args[2]), to: URL(fileURLWithPath: args[3])) { result = .some($0) }
+    while result == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    if let e = result! { print(e.localizedDescription); exit(1) }
 } else if args.count == 3, args[1] == "--iconset" {
     try IconArt.writeIconset(URL(fileURLWithPath: args[2]))
 } else if args.count == 3, args[1] == "--login" {   // status, on, off
