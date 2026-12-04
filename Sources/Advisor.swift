@@ -1,0 +1,273 @@
+import Foundation
+
+enum Level: String, Codable { case ok, warn, bad }
+
+struct Verdict: Codable {
+    var key: String
+    var title: String
+    var level: Level
+    var evidence: String
+    var advice: String
+}
+struct AppRow: Codable {
+    var name: String
+    var frontHours: Double
+    var cpuAvg, cpuPeak, gpuAvg, gpuPeak, memAvgMB, memPeakMB: Double
+    var hourCPU, hourGPU, hourMemMB: [Double]   // 0시~23시 평균
+}
+struct MarkRow: Codable {
+    var ts: Double
+    var cause: String
+    var cpu, gpu, demandGB: Double
+    var topApps: [String]
+}
+struct Bucket: Codable { var label: String; var share: Double }
+struct Report: Codable {
+    var machine: String
+    var from: Double, to: Double
+    var activeHours: Double, activeDays: Int
+    var confident: Bool
+    var headline: String
+    var specs: [[String]]            // [항목, 권장값]
+    var verdicts: [Verdict]
+    var fixes: [String]
+    var demandBuckets: [Bucket]
+    var demandP95GB: Double
+    var hoursSeen: [Double]          // 시각별 기록 시간
+    var totalCPU, totalGPU, totalMemMB: [Double]
+    var apps: [AppRow]
+    var marks: [MarkRow]
+}
+
+/// 기록을 "다음 맥북은 어떤 사양이면 되는가"로 바꾼다.
+enum Advisor {
+    static let minHours = 20.0, minDays = 5
+    static let ramOptions = [8, 16, 24, 32, 48, 64, 96, 128]
+    static let diskOptions = [256, 512, 1000, 2000, 4000, 8000]
+    static let cpuFull = 80.0, gpuFull = 85.0, swapBusy = 2.0   // %, %, MB/s
+
+    static func ramTight(_ s: Sample) -> Bool { s.pressure >= 2 || s.swapMBps >= swapBusy }
+
+    static func percentile(_ v: [Double], _ p: Double) -> Double {
+        guard !v.isEmpty else { return 0 }
+        let s = v.sorted()
+        return s[min(s.count - 1, Int((Double(s.count - 1) * p).rounded()))]
+    }
+    private static func pct(_ x: Double) -> String {
+        x > 0 && x < 0.001 ? "0.1% 미만" : String(format: "%.1f%%", x * 100)
+    }
+    private static func gb(_ x: Double) -> String { String(format: "%.1fGB", x) }
+    private static func grade(_ x: Double, _ warn: Double, _ bad: Double) -> Level {
+        x >= bad ? .bad : x >= warn ? .warn : .ok
+    }
+    static func diskLabel(_ g: Int) -> String { g >= 1000 ? "\(g / 1000)TB" : "\(g)GB" }
+
+    static func report(samples all: [Sample], apps allApps: [AppSample], marks: [Double],
+                       machine: String, ramGB: Int, cores: Int, diskGB: Double,
+                       calendar: Calendar = .current) -> Report? {
+        let ss = all.filter { $0.present }
+        guard !ss.isEmpty, let first = ss.first, let last = ss.last else { return nil }
+        let total = ss.reduce(0) { $0 + $1.dt }
+        func share(_ f: (Sample) -> Bool) -> Double { ss.reduce(0) { $0 + (f($1) ? $1.dt : 0) } / total }
+        let days = Set(ss.map { calendar.startOfDay(for: Date(timeIntervalSince1970: $0.ts)) }).count
+        let hours = total / 3600
+        let confident = hours >= minHours && days >= minDays
+
+        let activeTS = Set(ss.map(\.ts))
+        let apps = allApps.filter { activeTS.contains($0.ts) }
+        let appsAt = Dictionary(grouping: apps, by: \.ts)
+
+        // 백그라운드 앱 하나가 포화의 주범인지 본다. 사양이 아니라 그 앱의 문제일 수 있다.
+        func culprit(_ full: [Sample], _ metric: (AppSample) -> Double) -> String? {
+            var sum: [String: Double] = [:], bg: [String: Double] = [:], all = 0.0
+            for s in full {
+                for a in appsAt[s.ts] ?? [] {
+                    let v = metric(a) * s.dt
+                    all += v; sum[a.name, default: 0] += v
+                    if a.name != s.front { bg[a.name, default: 0] += v }
+                }
+            }
+            guard let top = sum.max(by: { $0.value < $1.value }), all > 0,
+                  top.value / all >= 0.5, (bg[top.key] ?? 0) / top.value >= 0.7 else { return nil }
+            return top.key
+        }
+
+        var verdicts: [Verdict] = [], fixes: [String] = []
+
+        // RAM
+        let tight = share(ramTight)
+        let demand = percentile(ss.map { $0.memDemandMB / 1024 }, 0.95)
+        let need = demand * 1.2          // 파일 캐시와 앞으로 늘어날 몫
+        let ramLevel = grade(tight, 0.01, 0.05)
+        let next = ramOptions.first { $0 > ramGB } ?? ramGB
+        let fits = ramOptions.first { Double($0) >= need } ?? ramOptions.last!
+        let ram: Int
+        switch ramLevel {
+        // 압축된 메모리는 대부분 안 쓰는 데이터라서, 실제로 버벅이지 않았다면 조금 넘쳐도 충분하다.
+        case .ok: ram = need <= Double(ramGB) * 1.25 ? ramGB : next
+        case .warn: ram = next
+        case .bad: ram = max(next, fits)
+        }
+        verdicts.append(Verdict(key: "ram", title: "RAM", level: ramLevel,
+            evidence: "메모리가 빠듯했던 시간 \(pct(tight)), 필요량 상위 5% 지점 \(gb(demand))",
+            advice: ram == ramGB ? "지금과 같은 \(ramGB)GB로 충분합니다"
+                : ramLevel == .ok ? "지금은 버티지만 여유가 적습니다. 새로 산다면 \(ram)GB를 권합니다" : "\(ram)GB를 권합니다"))
+
+        // 발열
+        let hot = share { $0.thermal >= 2 }, warm = share { $0.thermal >= 1 }
+        let thermalLevel: Level = hot >= 0.03 ? .bad : (hot >= 0.005 || warm >= 0.10) ? .warn : .ok
+        let thermal = Verdict(key: "thermal", title: "발열", level: thermalLevel,
+            evidence: "심한 발열 \(pct(hot)), 약한 발열까지 합치면 \(pct(warm))",
+            advice: thermalLevel == .ok ? "팬 없는 Air로 충분합니다"
+                : thermalLevel == .warn ? "받침대나 통풍으로 먼저 개선해 보세요" : "팬이 있는 모델을 권합니다")
+
+        // CPU
+        let cpuFullSamples = ss.filter { $0.cpu >= cpuFull }
+        let cpuShare = share { $0.cpu >= cpuFull }
+        let cpuLevel = grade(cpuShare, 0.02, 0.08)
+        let cpuApp = cpuLevel == .ok ? nil : culprit(cpuFullSamples) { $0.cpu }
+        let cpuHot = cpuFullSamples.isEmpty ? 0
+            : Double(cpuFullSamples.filter { $0.thermal >= 2 }.count) / Double(cpuFullSamples.count)
+        var betterCPU = false
+        let cpuAdvice: String
+        if cpuLevel == .ok { cpuAdvice = "기본 칩으로 충분합니다" }
+        else if let a = cpuApp {
+            cpuAdvice = "\(a) 하나가 원인입니다. 칩보다 이 앱부터 점검하세요"
+            fixes.append("\(a): 다른 앱을 쓰는 동안 뒤에서 CPU를 많이 씁니다. 업데이트, 설정, 자동 실행 여부를 확인하세요.")
+        } else if cpuHot >= 0.5 { cpuAdvice = "발열로 느려진 영향이 큽니다. 냉각이 먼저입니다" }
+        else if cpuLevel == .warn { cpuAdvice = "최신 기본 칩으로 바꾸는 정도면 됩니다" }
+        else { cpuAdvice = "코어가 더 많은 상위 칩을 권합니다"; betterCPU = true }
+        verdicts.append(Verdict(key: "cpu", title: "CPU", level: cpuLevel,
+            evidence: "\(cores)개 코어를 80% 넘게 쓴 시간 \(pct(cpuShare))", advice: cpuAdvice))
+
+        // GPU
+        let gpuShare = share { $0.gpu >= gpuFull }
+        let gpuLevel = grade(gpuShare, 0.03, 0.10)
+        let gpuApp = gpuLevel == .ok ? nil : culprit(ss.filter { $0.gpu >= gpuFull }) { $0.gpu }
+        var betterGPU = false
+        let gpuAdvice: String
+        if gpuLevel == .ok { gpuAdvice = "기본 GPU로 충분합니다" }
+        else if let a = gpuApp, a != "화면 표시(WindowServer)" {
+            gpuAdvice = "\(a) 하나가 원인입니다. 이 앱부터 점검하세요"
+            fixes.append("\(a): 다른 앱을 쓰는 동안 뒤에서 GPU를 많이 씁니다.")
+        } else if gpuLevel == .warn { gpuAdvice = "최신 기본 칩으로 바꾸는 정도면 됩니다" }
+        else { gpuAdvice = "GPU 코어가 더 많은 상위 칩을 권합니다"; betterGPU = true }
+        verdicts.append(Verdict(key: "gpu", title: "GPU", level: gpuLevel,
+            evidence: "GPU를 85% 넘게 쓴 시간 \(pct(gpuShare))", advice: gpuAdvice))
+        verdicts.append(thermal)
+
+        // 저장 공간
+        let used = last.diskUsedGB
+        let fill = diskGB > 0 ? used / diskGB : 0
+        let diskLevel = grade(fill, 0.80, 0.90)
+        let disk = diskOptions.first { Double($0) >= used * 1.5 } ?? diskOptions.last!
+        verdicts.append(Verdict(key: "disk", title: "저장 공간", level: diskLevel,
+            evidence: String(format: "%.0fGB 중 %.0fGB 사용", diskGB, used),
+            advice: "\(diskLabel(disk)) 이상이면 여유롭습니다"))
+        if diskLevel != .ok { fixes.append("저장 공간이 거의 찼습니다. 큰 파일을 정리하거나 외장 SSD로 옮기세요.") }
+
+        let lowPower = share { $0.lowPower }
+        if lowPower >= 0.2 {
+            fixes.append("저전력 모드가 사용 시간의 \(pct(lowPower)) 동안 켜져 있었습니다. 성능을 낮추는 설정이니 꺼 보세요.")
+        }
+
+        // 앱별 집계
+        func hour(_ ts: Double) -> Int { calendar.component(.hour, from: Date(timeIntervalSince1970: ts)) }
+        var seen = [Double](repeating: 0, count: 24), tc = seen, tg = seen, tm = seen
+        var dtAt: [Double: Double] = [:], hourAt: [Double: Int] = [:], front: [String: Double] = [:]
+        for s in ss {
+            let h = hour(s.ts)
+            dtAt[s.ts] = s.dt; hourAt[s.ts] = h
+            seen[h] += s.dt; tc[h] += s.cpu * s.dt; tg[h] += s.gpu * s.dt; tm[h] += s.memUsedMB * s.dt
+            front[s.front, default: 0] += s.dt
+        }
+        func perHour(_ v: [Double]) -> [Double] { zip(v, seen).map { $1 > 0 ? $0 / $1 : 0 } }
+        var rows: [AppRow] = []
+        for (name, list) in Dictionary(grouping: apps, by: \.name) {
+            var hc = [Double](repeating: 0, count: 24), hg = hc, hm = hc, run = 0.0
+            for a in list {
+                let dt = dtAt[a.ts]!, h = hourAt[a.ts]!
+                run += dt; hc[h] += a.cpu * dt; hg[h] += a.gpu * dt; hm[h] += a.memMB * dt
+            }
+            rows.append(AppRow(name: name, frontHours: (front[name] ?? 0) / 3600,
+                cpuAvg: hc.reduce(0, +) / run, cpuPeak: percentile(list.map(\.cpu), 0.99),
+                gpuAvg: hg.reduce(0, +) / run, gpuPeak: percentile(list.map(\.gpu), 0.99),
+                memAvgMB: hm.reduce(0, +) / run, memPeakMB: percentile(list.map(\.memMB), 0.99),
+                hourCPU: perHour(hc), hourGPU: perHour(hg), hourMemMB: perHour(hm)))
+        }
+        // 세 지표 각각의 상위 앱을 모두 남긴다.
+        var keep = Set<String>()
+        for k in [\AppRow.hourCPU, \AppRow.hourGPU, \AppRow.hourMemMB] {
+            let w: (AppRow) -> Double = { r in zip(r[keyPath: k], seen).reduce(0) { $0 + $1.0 * $1.1 } }
+            keep.formUnion(rows.sorted { w($0) > w($1) }.prefix(12).map(\.name))
+        }
+        rows = rows.filter { keep.contains($0.name) }.sorted { $0.memAvgMB > $1.memAvgMB }
+
+        if ramLevel != .ok {
+            let heavy = rows.filter { !$0.name.hasPrefix("macOS") && !$0.name.hasPrefix("화면 표시") }.prefix(3)
+                .map { "\($0.name) \(gb($0.memAvgMB / 1024))" }
+            if !heavy.isEmpty {
+                fixes.append("RAM을 많이 쓰는 앱은 \(heavy.joined(separator: ", "))입니다. 안 쓸 때 종료하거나 탭을 줄여 보세요.")
+            }
+        }
+
+        // "지금 느려요"를 누르기 직전 5분
+        let markRows = marks.reversed().compactMap { m -> MarkRow? in
+            let w = all.filter { $0.ts >= m - 300 && $0.ts <= m + 30 }
+            guard !w.isEmpty else { return nil }
+            func avg(_ f: (Sample) -> Double) -> Double { w.reduce(0) { $0 + f($1) } / Double(w.count) }
+            var c: [String] = []
+            if w.contains(where: ramTight) { c.append("RAM") }
+            if w.contains(where: { $0.cpu >= cpuFull }) { c.append("CPU") }
+            if w.contains(where: { $0.gpu >= gpuFull }) { c.append("GPU") }
+            if w.contains(where: { $0.thermal >= 2 }) { c.append("발열") }
+            let ts = Set(w.map(\.ts))
+            var load: [String: Double] = [:]
+            for a in allApps where ts.contains(a.ts) { load[a.name, default: 0] += a.cpu + a.gpu }
+            return MarkRow(ts: m, cause: c.isEmpty ? "수치 이상 없음" : c.joined(separator: " + "),
+                           cpu: avg(\.cpu), gpu: avg(\.gpu), demandGB: avg(\.memDemandMB) / 1024,
+                           topApps: load.sorted { $0.value > $1.value }.prefix(3).map(\.key))
+        }
+        let notSpecs = markRows.count >= 3
+            && markRows.filter { $0.cause == "수치 이상 없음" }.count * 2 > markRows.count
+        if notSpecs {
+            fixes.append("느리다고 표시한 순간의 절반 이상은 자원이 남아 있었습니다. 인터넷 속도나 앱 자체의 문제일 수 있습니다.")
+        }
+
+        // RAM 선택지별로 필요량이 몇 %의 시간을 차지했는지
+        var buckets: [Bucket] = [], lo = 0.0
+        for o in ramOptions.filter({ $0 >= 8 && $0 <= 48 }) {
+            let hi = Double(o)
+            buckets.append(Bucket(label: "\(Int(lo))~\(o)GB",
+                                  share: share { let g = $0.memDemandMB / 1024; return g > lo && g <= hi }))
+            lo = hi
+        }
+        buckets.append(Bucket(label: "48GB 초과", share: share { $0.memDemandMB / 1024 > 48 }))
+
+        let fan = thermalLevel == .bad, better = betterCPU || betterGPU
+        let upgrade = ramLevel != .ok || fan || better
+        let headline: String
+        if !confident {
+            headline = "아직 기록이 부족합니다. 아래는 임시 결과입니다"
+        } else if upgrade {
+            headline = "다음 맥북은 RAM \(ram)GB" + (better ? ", 상위 칩" : "") + (fan ? ", 팬 있는 모델" : "") + (fan || better ? "을 권합니다" : "를 권합니다")
+        } else if notSpecs {
+            headline = "느려진 원인이 사양이 아닐 가능성이 큽니다"
+        } else if fixes.isEmpty && ram > ramGB {
+            headline = "지금도 쓸 만합니다. 새로 산다면 RAM \(ram)GB를 권합니다"
+        } else if fixes.isEmpty {
+            headline = "지금 사양으로 충분합니다"
+        } else {
+            headline = "새로 사기 전에 아래 항목부터 고쳐 보세요"
+        }
+        return Report(machine: machine, from: first.ts, to: last.ts, activeHours: hours, activeDays: days,
+                      confident: confident, headline: headline,
+                      specs: [["RAM", "\(ram)GB"],
+                              ["칩", better ? "상위 칩(Pro급)" : "기본 칩"],
+                              ["냉각", fan ? "팬 있는 모델" : "팬 없어도 됨"],
+                              ["저장 공간", "\(diskLabel(disk)) 이상"]],
+                      verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,
+                      hoursSeen: seen.map { $0 / 3600 }, totalCPU: perHour(tc), totalGPU: perHour(tg),
+                      totalMemMB: perHour(tm), apps: rows, marks: Array(markRows.prefix(30)))
+    }
+}

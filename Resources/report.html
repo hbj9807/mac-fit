@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>맥북 사양 리포트</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--line:#e7e7e7;--bar:#257de0;
+--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d;
+--h0:#f1f3f5;--h1:#cce3fd;--h2:#9dc8f7;--h3:#6aabf1;--h4:#338ced;--h5:#2370cd;--h6:#1757ac;--h7:#0e3d7e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#303030;--bar:#338ced;
+--h0:#242424;--h1:#0e3d7e;--h2:#0f4a96;--h3:#1757ac;--h4:#2370cd;--h5:#338ced;--h6:#6aabf1;--h7:#b6d5f8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:1000px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:30px;line-height:1.3;margin:4px 0 8px;letter-spacing:-.01em}
+h2{font-size:18px;margin:0 0 4px}
+p{margin:0}.sub{color:var(--ink2);font-size:13px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:16px}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 24px;margin-top:24px}
+.specs b{display:block;font-size:22px;font-weight:650}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
+th{font-weight:500;color:var(--ink2);font-size:12px;text-align:left}
+th,td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.lv{white-space:nowrap}.lv i{font-style:normal;display:inline-block;width:18px;height:18px;border-radius:50%;text-align:center;font-size:12px;line-height:18px;font-weight:700;margin-right:6px;color:#fff}
+.ok i{background:var(--good)}.warn i{background:var(--warn);color:#0b0b0b}.bad i{background:var(--bad)}
+ul{margin:10px 0 0;padding-left:20px}li+li{margin-top:6px}
+.bk{display:grid;grid-template-columns:80px 1fr 56px;gap:8px 12px;align-items:center;margin-top:14px;font-size:14px}
+.bk div{height:16px}.bk div span{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0}
+.head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:start}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;color:var(--ink2);font:inherit;font-size:13px;padding:5px 14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.seg button:focus-visible{outline:2px solid var(--bar);outline-offset:-2px}
+.hm{display:grid;grid-template-columns:150px repeat(24,minmax(20px,1fr));gap:2px;min-width:720px;margin-top:14px;font-size:12px}
+.hm .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px;line-height:24px;font-size:13px}
+.hm .c{height:24px;border-radius:3px}.hm .c:hover{outline:2px solid var(--ink)}
+.hm .x{color:var(--ink2);text-align:center}.hm .none{background:none;border:1px dashed var(--line)}
+.lg{display:flex;align-items:center;gap:2px;margin-top:12px;font-size:12px;color:var(--ink2);flex-wrap:wrap}
+.lg span{width:22px;height:10px;border-radius:2px}.lg em{font-style:normal;margin:0 6px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);padding:6px 10px;border-radius:6px;font-size:13px;display:none;z-index:9;white-space:nowrap}
+</style></head><body><main id="m"></main><div id="tip"></div>
+<script>
+const D=/*DATA*/null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dt=(t,o)=>new Date(t*1000).toLocaleString('ko-KR',o), day={month:'long',day:'numeric'};
+const pc=v=>v>0&&v<.1?'0.1% 미만':v.toFixed(v<10?1:0)+'%', mem=v=>v>=1024?(v/1024).toFixed(1)+'GB':Math.round(v)+'MB';
+const m=document.getElementById('m');
+if(!D){m.innerHTML='<h1>아직 기록이 없습니다</h1><p>앱을 켜 두고 1분쯤 지난 뒤 다시 열어 주세요.</p>'}else{
+const LV={ok:['✓','충분'],warn:['!','가끔 부족'],bad:['✕','자주 부족']};
+m.innerHTML=`
+<p class="sub">${esc(D.machine)}</p><h1>${esc(D.headline)}</h1>
+<p class="sub">${dt(D.from,day)}부터 ${dt(D.to,day)}까지, 실제 사용 ${D.activeHours.toFixed(1)}시간 · ${D.activeDays}일 기록${D.confident?'':'. 5일, 20시간이 넘으면 결과를 믿을 수 있습니다'}</p>
+<section><h2>${D.confident?'새 맥북 권장 사양':'새 맥북 권장 사양 (임시)'}</h2><div class="specs">${D.specs.map(s=>`<div><span class="sub">${esc(s[0])}</span><b>${esc(s[1])}</b></div>`).join('')}</div></section>
+<section><h2>항목별 판정</h2><div class="scroll"><table><tr><th>항목<th>상태<th>근거<th>결론</tr>${D.verdicts.map(v=>`<tr><td><b>${v.title}</b><td class="lv ${v.level}"><i>${LV[v.level][0]}</i>${LV[v.level][1]}<td>${esc(v.evidence)}<td>${esc(v.advice)}</tr>`).join('')}</table></div></section>
+${D.fixes.length?`<section><h2>사기 전에 해볼 것</h2><ul>${D.fixes.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></section>`:''}
+<section><h2>RAM이 얼마나 필요했나</h2><p class="sub">압축과 스왑 없이 모두 RAM에 담았을 때의 크기입니다. 당장 안 쓰는 데이터도 포함되어 실제 필요량보다 크게 나옵니다.</p>
+<div class="bk">${D.demandBuckets.map(b=>`<span>${b.label}</span><div><span style="width:${b.share*100}%"></span></div><span class="n">${pc(b.share*100)}</span>`).join('')}</div></section>
+<section><div class="head"><div><h2>언제 어떤 앱이 많이 썼나</h2><p class="sub" id="hs"></p></div><div class="seg" id="seg"></div></div><div class="scroll"><div class="hm" id="hm"></div></div><div class="lg" id="lg"></div></section>
+<section><h2>앱별 사용량</h2><p class="sub">CPU는 모든 코어를 합쳐 100%입니다. 최대는 상위 1% 지점입니다. 앱이 켜져 있던 시간 기준이라 위 그림과 다를 수 있습니다.</p><div class="scroll"><table><tr><th>앱<th class="n">앞에 띄운 시간<th class="n">RAM 평균<th class="n">RAM 최대<th class="n">CPU 평균<th class="n">CPU 최대<th class="n">GPU 평균<th class="n">GPU 최대</tr>${D.apps.map(a=>`<tr><td>${esc(a.name)}<td class="n">${a.frontHours.toFixed(1)}시간<td class="n">${mem(a.memAvgMB)}<td class="n">${mem(a.memPeakMB)}<td class="n">${pc(a.cpuAvg)}<td class="n">${pc(a.cpuPeak)}<td class="n">${pc(a.gpuAvg)}<td class="n">${pc(a.gpuPeak)}</tr>`).join('')}</table></div></section>
+<section><h2>"지금 느려요"를 누른 순간</h2>${D.marks.length?`<div class="scroll"><table><tr><th>시각<th>부족했던 것<th class="n">CPU<th class="n">GPU<th class="n">RAM 필요량<th>많이 쓰던 앱</tr>${D.marks.map(k=>`<tr><td>${dt(k.ts,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}<td><b>${esc(k.cause)}</b><td class="n">${pc(k.cpu)}<td class="n">${pc(k.gpu)}<td class="n">${k.demandGB.toFixed(1)}GB<td>${k.topApps.map(esc).join(', ')}</tr>`).join('')}</table></div>`:'<p class="sub">아직 없습니다. 느려질 때 메뉴 막대에서 눌러 두면 원인을 더 정확히 찾습니다.</p>'}</section>`;
+const M={RAM:['hourMemMB','totalMemMB',mem,[100,256,512,1024,2048,4096,8192]],CPU:['hourCPU','totalCPU',pc,[.5,2,5,10,20,40,70]],GPU:['hourGPU','totalGPU',pc,[.5,2,5,10,20,40,70]]};
+const tip=document.getElementById('tip'),hm=document.getElementById('hm');
+const col=(v,b)=>`var(--h${b.filter(x=>v>=x).length})`;
+function draw(k){const[key,tot,f,b]=M[k];
+ document.getElementById('seg').innerHTML=Object.keys(M).map(x=>`<button aria-pressed="${x===k}">${x}</button>`).join('');
+ document.querySelectorAll('#seg button').forEach(e=>e.onclick=()=>draw(e.textContent));
+ document.getElementById('hs').textContent=`시각별 평균 ${k} 사용량입니다. 점선 칸은 기록이 없는 시간입니다.`;
+ const sum=a=>a[key].reduce((s,v,i)=>s+v*D.hoursSeen[i],0);
+ const rows=[{name:'맥북 전체',v:D[tot]},...[...D.apps].sort((a,b)=>sum(b)-sum(a)).slice(0,12).map(a=>({name:a.name,v:a[key]}))];
+ hm.innerHTML=rows.map(r=>`<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div>`+r.v.map((v,h)=>D.hoursSeen[h]>0?`<div class="c" style="background:${col(v,b)}" data-t="${esc(r.name)} · ${h}시 · ${f(v)}"></div>`:'<div class="c none"></div>').join('')).join('')+'<div></div>'+[...Array(24).keys()].map(h=>`<div class="x">${h%3?'':h+'시'}</div>`).join('');
+ document.getElementById('lg').innerHTML=`<em>${f(b[0])} 미만</em>`+[0,1,2,3,4,5,6,7].map(i=>`<span style="background:var(--h${i})"></span>`).join('')+`<em>${f(b[6])} 이상</em>`}
+hm.onmousemove=e=>{const t=e.target.dataset.t;tip.style.display=t?'block':'none';if(t){tip.textContent=t;tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=e.clientY+14+'px'}};
+hm.onmouseleave=()=>tip.style.display='none';
+draw('RAM')}
+</script></body></html>

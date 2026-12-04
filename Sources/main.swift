@@ -1,0 +1,177 @@
+import AppKit
+import ServiceManagement
+
+let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent("MacFit", isDirectory: true)
+
+func writeReport(_ store: Store, to url: URL) throws {
+    let m = Machine()
+    let tpl = try String(contentsOf: Bundle.main.url(forResource: "report", withExtension: "html")
+                         ?? URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
+    let r = Advisor.report(samples: try store.samples(), apps: try store.apps(), marks: try store.marks(),
+                           machine: "\(m.chip) · RAM \(m.ramGB)GB · macOS \(m.os.majorVersion).\(m.os.minorVersion)",
+                           ramGB: m.ramGB, cores: m.cores, diskGB: m.diskGB)
+    try ReportPage.html(r, template: tpl).write(to: url, atomically: true, encoding: .utf8)
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var item: NSStatusItem!
+    private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private var pauseItem: NSMenuItem!, loginItem: NSMenuItem!
+    private let db = DispatchQueue(label: "macfit.db", qos: .utility)
+    private var store: Store!
+    private var collector: Collector!
+    private var paused = false
+    private var lastError: String?      // 메인 스레드에서만 접근
+    private var lastSaved: Date?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        // 두 개가 동시에 돌면 기록이 두 배로 쌓인다.
+        let mine = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        if mine.count > 1 { NSApp.terminate(nil); return }
+        do {
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            store = try Store(path: home.appendingPathComponent("usage.db").path)
+        } catch { alert("기록 파일을 열 수 없습니다", error.localizedDescription); NSApp.terminate(nil); return }
+
+        guard consent() else { NSApp.terminate(nil); return }
+        buildMenu()
+        collector = Collector { [weak self] s, apps in
+            guard let self else { return }
+            self.db.async {
+                do { try self.store.insert([(s, apps)]); self.saved(nil) }
+                catch { self.saved(error.localizedDescription) }
+            }
+        }
+        collector.start()
+        db.async { try? self.store.prune(now: Date().timeIntervalSince1970) }
+    }
+    private func saved(_ err: String?) {
+        DispatchQueue.main.async { self.lastError = err; if err == nil { self.lastSaved = Date() } }
+    }
+
+    private func consent() -> Bool {
+        if UserDefaults.standard.bool(forKey: "consented") { return true }
+        let a = NSAlert()
+        a.messageText = "맥북 사용량을 기록할까요?"
+        a.informativeText = """
+        새 맥북에 필요한 사양을 알아보기 위해 30초마다 기록합니다.
+
+        기록하는 것: 앱 이름, CPU·GPU·RAM 사용량, 발열 단계, 저장 공간 사용량
+        기록하지 않는 것: 창 제목, 방문한 사이트, 입력 내용, 파일 이름
+
+        기록은 이 맥북에만 저장되고 인터넷으로 보내지 않습니다. 메뉴 막대에서 언제든 멈추거나 지울 수 있습니다.
+        """
+        a.addButton(withTitle: "기록 시작")
+        a.addButton(withTitle: "취소")
+        let box = NSButton(checkboxWithTitle: "맥을 켤 때 자동으로 실행", target: nil, action: nil)
+        box.state = .on; box.sizeToFit()
+        a.accessoryView = box
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return false }
+        UserDefaults.standard.set(true, forKey: "consented")
+        if box.state == .on { setLogin(true) }
+        return true
+    }
+    private func setLogin(_ on: Bool) {
+        do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+        catch { alert("자동 실행을 바꾸지 못했습니다", "시스템 설정 > 일반 > 로그인 항목에서 직접 추가해 주세요.\n\(error.localizedDescription)") }
+    }
+
+    private func buildMenu() {
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        setIcon("gauge.with.dots.needle.50percent")
+        let m = NSMenu(); m.delegate = self
+        func add(_ t: String, _ s: Selector) -> NSMenuItem {
+            let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i); return i
+        }
+        m.addItem(status); m.addItem(.separator())
+        _ = add("지금 느려요", #selector(slow))
+        _ = add("리포트 보기", #selector(openReport))
+        m.addItem(.separator())
+        pauseItem = add("기록 멈추기", #selector(togglePause))
+        loginItem = add("맥을 켤 때 자동 실행", #selector(toggleLogin))
+        _ = add("기록 모두 지우기…", #selector(wipe))
+        m.addItem(.separator())
+        _ = add("종료", #selector(quit))
+        item.menu = m
+    }
+    private func setIcon(_ name: String) {
+        item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "맥북 사용량 기록")
+    }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if let e = lastError { status.title = "저장 실패: \(e)" }
+        else if paused { status.title = "기록을 멈췄습니다" }
+        else if let t = lastSaved {
+            let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+            status.title = "기록 중 · 마지막 저장 \(f.string(from: t))"
+        } else { status.title = "기록 준비 중" }
+        pauseItem.title = paused ? "기록 다시 시작" : "기록 멈추기"
+        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+    }
+
+    @objc private func slow() {
+        let ts = Date().timeIntervalSince1970
+        db.async {
+            do { try self.store.insertMark(ts) } catch { self.saved(error.localizedDescription) }
+        }
+        setIcon("checkmark.circle.fill")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            self.setIcon(self.paused ? "pause.circle" : "gauge.with.dots.needle.50percent")
+        }
+    }
+    @objc private func openReport() {
+        let url = home.appendingPathComponent("report.html")
+        db.async {
+            do { try writeReport(self.store, to: url); DispatchQueue.main.async { NSWorkspace.shared.open(url) } }
+            catch { DispatchQueue.main.async { self.alert("리포트를 만들지 못했습니다", error.localizedDescription) } }
+        }
+    }
+    @objc private func togglePause() {
+        paused.toggle()
+        if paused { collector.stop() } else { collector.start() }
+        setIcon(paused ? "pause.circle" : "gauge.with.dots.needle.50percent")
+    }
+    @objc private func toggleLogin() { setLogin(SMAppService.mainApp.status != .enabled) }
+    @objc private func wipe() {
+        let a = NSAlert()
+        a.messageText = "기록을 모두 지울까요?"
+        a.informativeText = "지금까지 쌓인 사용량과 리포트가 사라지며 되돌릴 수 없습니다."
+        a.addButton(withTitle: "취소")
+        a.addButton(withTitle: "지우기").hasDestructiveAction = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertSecondButtonReturn else { return }
+        db.async {
+            do {
+                try self.store.wipe()
+                try? FileManager.default.removeItem(at: home.appendingPathComponent("report.html"))
+            } catch { self.saved(error.localizedDescription) }
+        }
+    }
+    @objc private func quit() { NSApp.terminate(nil) }
+    private func alert(_ t: String, _ m: String) {
+        let a = NSAlert(); a.messageText = t; a.informativeText = m
+        NSApp.activate(ignoringOtherApps: true); a.runModal()
+    }
+}
+
+// 개발용: MacFit --collect <초> <db>, MacFit --report <db> <html>
+let args = CommandLine.arguments
+if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
+    let store = try Store(path: args[3])
+    let c = Collector { s, apps in
+        do { try store.insert([(s, apps)]) } catch { print("저장 실패: \(error.localizedDescription)"); exit(1) }
+    }
+    c.start()
+    RunLoop.main.run(until: Date().addingTimeInterval(sec))
+    c.stop()
+} else if args.count == 4, args[1] == "--report" {
+    try writeReport(try Store(path: args[2]), to: URL(fileURLWithPath: args[3]))
+} else {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    app.run()
+}
