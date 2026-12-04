@@ -6,9 +6,12 @@ struct Verdict: Codable {
     var key: String
     var title: String
     var level: Level
+    var question: String     // 용어를 모르는 사람에게 보여 줄 질문과 답
+    var plain: String
     var evidence: String
     var advice: String
 }
+struct Spec: Codable { var label, value, why, now: String }
 struct AppRow: Codable {
     var name: String
     var frontHours: Double
@@ -30,7 +33,8 @@ struct Report: Codable {
     var activeHours: Double, activeDays: Int
     var confident: Bool
     var headline: String
-    var specs: [[String]]            // [항목, 권장값]
+    var needHours: Double, needDays: Int
+    var specs: [Spec]
     var verdicts: [Verdict]
     var fixes: [String]
     var demandBuckets: [Bucket]
@@ -89,6 +93,13 @@ enum Advisor {
     private static func grade(_ x: Double, _ warn: Double, _ bad: Double) -> Level {
         x >= bad ? .bad : x >= warn ? .warn : .ok
     }
+    /// "하루 8시간 쓴다면 약 N분"
+    static func perDay(_ share: Double) -> String {
+        let m = share * 480
+        return m < 1 ? "하루 8시간 쓴다면 1분도 안 됩니다."
+            : m < 60 ? "하루 8시간 쓴다면 약 \(Int(m.rounded()))분입니다."
+            : String(format: "하루 8시간 쓴다면 약 %.1f시간입니다.", m / 60)
+    }
     static func diskLabel(_ g: Int) -> String { g >= 1000 ? "\(g / 1000)TB" : "\(g)GB" }
 
     static func report(samples all: [Sample], apps allApps: [AppSample], oldDays: [Double: Tally] = [:],
@@ -138,6 +149,9 @@ enum Advisor {
         case .bad: ram = max(next, fits)
         }
         verdicts.append(Verdict(key: "ram", title: "RAM", level: ramLevel,
+            question: "앱을 여러 개 켜도 괜찮나요?",
+            plain: ramLevel == .ok ? (ram == ramGB ? "네, 넉넉합니다." : "지금은 괜찮지만 여유가 많지 않습니다.")
+                : "\(ramLevel == .warn ? "가끔" : "자주") 버거워합니다. \(perDay(tight))",
             evidence: "메모리가 빠듯했던 시간 \(pct(tight)), 필요량 상위 5% 지점 \(gb(demand))",
             advice: ram == ramGB ? "지금과 같은 \(ramGB)GB로 충분합니다"
                 : ramLevel == .ok ? "지금은 버티지만 여유가 적습니다. 새로 산다면 \(ram)GB를 권합니다" : "\(ram)GB를 권합니다"))
@@ -146,6 +160,9 @@ enum Advisor {
         let hot = share { $0.thermal >= 2 }, warm = share { $0.thermal >= 1 }
         let thermalLevel: Level = hot >= 0.03 ? .bad : (hot >= 0.005 || warm >= 0.10) ? .warn : .ok
         let thermal = Verdict(key: "thermal", title: "발열", level: thermalLevel,
+            question: "뜨거워져서 느려지나요?",
+            plain: thermalLevel == .ok ? "아니요, 열은 문제없습니다."
+                : thermalLevel == .warn ? "가끔 뜨거워집니다." : "자주 뜨거워져 속도가 떨어집니다. \(perDay(hot))",
             evidence: "심한 발열 \(pct(hot)), 약한 발열까지 합치면 \(pct(warm))",
             advice: thermalLevel == .ok ? "팬 없는 Air로 충분합니다"
                 : thermalLevel == .warn ? "받침대나 통풍으로 먼저 개선해 보세요" : "팬이 있는 모델을 권합니다")
@@ -167,6 +184,10 @@ enum Advisor {
         else if cpuLevel == .warn { cpuAdvice = "최신 기본 칩으로 바꾸는 정도면 됩니다" }
         else { cpuAdvice = "코어가 더 많은 상위 칩을 권합니다"; betterCPU = true }
         verdicts.append(Verdict(key: "cpu", title: "CPU", level: cpuLevel,
+            question: "무거운 작업도 잘 처리하나요?",
+            plain: cpuLevel == .ok ? "네, 힘이 남습니다."
+                : cpuApp != nil ? "\(cpuApp!) 앱 하나가 힘을 너무 많이 씁니다."
+                : "\(cpuLevel == .warn ? "가끔" : "자주") 힘에 부칩니다. \(perDay(cpuShare))",
             evidence: "\(cores)개 코어를 80% 넘게 쓴 시간 \(pct(cpuShare))", advice: cpuAdvice))
 
         // GPU
@@ -182,6 +203,9 @@ enum Advisor {
         } else if gpuLevel == .warn { gpuAdvice = "최신 기본 칩으로 바꾸는 정도면 됩니다" }
         else { gpuAdvice = "GPU 코어가 더 많은 상위 칩을 권합니다"; betterGPU = true }
         verdicts.append(Verdict(key: "gpu", title: "GPU", level: gpuLevel,
+            question: "영상과 그래픽은 부드러운가요?",
+            plain: gpuLevel == .ok ? "네, 여유 있습니다."
+                : "\(gpuLevel == .warn ? "가끔" : "자주") 버거워합니다. \(perDay(gpuShare))",
             evidence: "GPU를 85% 넘게 쓴 시간 \(pct(gpuShare))", advice: gpuAdvice))
         verdicts.append(thermal)
 
@@ -191,6 +215,8 @@ enum Advisor {
         let diskLevel = grade(fill, 0.80, 0.90)
         let disk = diskOptions.first { Double($0) >= used * 1.5 } ?? diskOptions.last!
         verdicts.append(Verdict(key: "disk", title: "저장 공간", level: diskLevel,
+            question: "저장 공간은 넉넉한가요?",
+            plain: diskLevel == .ok ? "네, \(Int((fill * 100).rounded()))%만 찼습니다." : "거의 찼습니다. \(Int((fill * 100).rounded()))%를 쓰고 있습니다.",
             evidence: String(format: "%.0fGB 중 %.0fGB 사용", diskGB, used),
             advice: "\(diskLabel(disk)) 이상이면 여유롭습니다"))
         if diskLevel != .ok { fixes.append("저장 공간이 거의 찼습니다. 큰 파일을 정리하거나 외장 SSD로 옮기세요.") }
@@ -262,10 +288,15 @@ enum Advisor {
         }
         return Report(machine: machine, from: first.ts, to: last.ts, activeHours: hours, activeDays: days,
                       confident: confident, headline: headline,
-                      specs: [["RAM", "\(ram)GB"],
-                              ["칩", better ? "상위 칩(Pro급)" : "기본 칩"],
-                              ["냉각", fan ? "팬 있는 모델" : "팬 없어도 됨"],
-                              ["저장 공간", "\(diskLabel(disk)) 이상"]],
+                      needHours: minHours, needDays: minDays,
+                      specs: [Spec(label: "RAM", value: "\(ram)GB", why: "앱을 여러 개 켜 두는 공간",
+                                   now: ram > ramGB ? "지금 \(ramGB)GB보다 크게" : "지금과 같음"),
+                              Spec(label: "칩", value: better ? "상위 칩(Pro급)" : "기본 칩", why: "작업을 처리하는 속도",
+                                   now: better ? "지금보다 강하게" : "지금과 같은 등급"),
+                              Spec(label: "냉각", value: fan ? "팬 있는 모델" : "팬 없어도 됨", why: "열을 식히는 방식",
+                                   now: fan ? "Air보다 Pro" : "Air로 충분"),
+                              Spec(label: "저장 공간", value: "\(diskLabel(disk)) 이상", why: "사진과 파일을 담는 공간",
+                                   now: String(format: "지금 %.0fGB 사용", used))],
                       verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,
                       views: views, apps: rows, episodeCount: found.count,
                       episodes: Array(found.suffix(30).reversed()))

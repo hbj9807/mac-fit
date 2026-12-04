@@ -16,6 +16,22 @@ p{margin:0}.sub{color:var(--ink2);font-size:13px}
 section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:16px}
 .specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 24px;margin-top:24px}
 .specs b{display:block;font-size:22px;font-weight:650}
+.specs b.ap{overflow-wrap:anywhere}
+.pg{height:8px;border-radius:4px;background:var(--line);margin:16px 0 8px;overflow:hidden}.pg span{display:block;height:100%;background:var(--bar)}
+summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--ink2);border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:4px}
+details[open]>summary::after{transform:rotate(-135deg)}
+summary:focus-visible,#all:focus-visible{outline:2px solid var(--bar);outline-offset:2px;border-radius:8px}
+.qs{margin-top:8px}.qs details{border-bottom:1px solid var(--line)}.qs details:last-child{border-bottom:0}
+.qs summary{padding:12px 0}.q{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:center}
+.why{padding:0 0 16px 116px;font-size:14px}.why p+p{margin-top:4px}
+.dh{display:flex;justify-content:space-between;align-items:center;margin-top:36px}
+#all{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;border-radius:8px;padding:5px 14px;cursor:pointer}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-top:10px}
+.card>summary{padding:16px 20px}.card .t{display:block;font-size:16px}.in{padding:0 20px 20px}
+dt{font-weight:650;margin-top:12px}dd{margin:2px 0 0}dl{margin:0}
+@media(max-width:560px){.q{grid-template-columns:1fr;gap:4px}.why{padding-left:0}.specs{grid-template-columns:1fr 1fr}}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
 th{font-weight:500;color:var(--ink2);font-size:12px;text-align:left}
 th,td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
@@ -47,19 +63,46 @@ const dt=(t,o)=>new Date(t*1000).toLocaleString('ko-KR',o), day={month:'long',da
 const pc=v=>v>0&&v<.1?'0.1% 미만':v.toFixed(v<10?1:0)+'%', mem=v=>v>=1024?(v/1024).toFixed(1)+'GB':Math.round(v)+'MB';
 const m=document.getElementById('m');
 if(!D){m.innerHTML='<h1>아직 기록이 없습니다</h1><p>앱을 켜 두고 1분쯤 지난 뒤 다시 열어 주세요.</p>'}else{
-const LV={ok:['✓','충분'],warn:['!','가끔 부족'],bad:['✕','자주 부족']};
+const LV={ok:['✓','괜찮음'],warn:['!','가끔 부족'],bad:['✕','자주 부족']};
+const HOW={ram:'macOS가 메모리 부족을 알리거나 저장 장치를 RAM 대신 바쁘게 쓴 시간을 셉니다. 사용 시간의 1%를 넘으면 가끔, 5%를 넘으면 자주 부족으로 봅니다.',
+cpu:'모든 코어를 합쳐 80% 넘게 쓴 시간을 셉니다. 2%를 넘으면 가끔, 8%를 넘으면 자주 부족으로 봅니다.',
+gpu:'GPU를 85% 넘게 쓴 시간을 셉니다. 3%를 넘으면 가끔, 10%를 넘으면 자주 부족으로 봅니다.',
+thermal:'macOS가 알려 주는 발열 단계를 셉니다. 심한 발열이 0.5%를 넘거나 약한 발열까지 10%를 넘으면 가끔, 심한 발열이 3%를 넘으면 자주로 봅니다.',
+disk:'가장 최근 사용량입니다. 80%를 넘으면 가끔, 90%를 넘으면 자주 부족으로 봅니다.'};
+const sys=n=>/^(macOS 시스템|화면 표시|Spotlight 색인|Time Machine)/.test(n);
+const H=D.views[0],tot=(a,k)=>a[k].reduce((s,v,i)=>s+v*H.columns[i].hours,0)/(D.activeHours||1);
+const best=k=>H.apps.filter(a=>!sys(a.name)).map(a=>[a.name,tot(a,k)]).sort((x,y)=>y[1]-x[1])[0];
+const longest=D.apps.filter(a=>!sys(a.name)&&a.frontHours>0).sort((x,y)=>y.frontHours-x.frontHours)[0];
+const hr=h=>h<1?Math.max(1,Math.round(h*60))+'분':h.toFixed(1)+'시간';
+const bR=best('memMB'),bC=best('cpu');
+const facts=[longest&&['가장 오래 쓴 앱',longest.name,hr(longest.frontHours)],bR&&bR[1]>0&&['RAM을 가장 많이 쓴 앱',bR[0],'평균 '+mem(bR[1])],bC&&bC[1]>0&&['CPU를 가장 많이 쓴 앱',bC[0],'평균 '+pc(bC[1])]].filter(Boolean);
+const busy=H.columns.filter(c=>c.hours>0).sort((a,b)=>b.cpu-a.cpu)[0];
+const top=[...D.demandBuckets].sort((a,b)=>b.share-a.share)[0];
+const fold=(id,t,hint,body)=>`<details class="card" id="${id}"><summary><span><b class="t">${t}</b><span class="sub">${hint}</span></span></summary><div class="in">${body}</div></details>`;
+const prog=Math.min(1,D.activeHours/D.needHours,D.activeDays/D.needDays);
 m.innerHTML=`
 <p class="sub">${esc(D.machine)}</p><h1>${esc(D.headline)}</h1>
-<p class="sub">${dt(D.from,day)}부터 ${dt(D.to,day)}까지, 실제 사용 ${D.activeHours.toFixed(1)}시간 · ${D.activeDays}일 기록${D.confident?'':'. 5일, 20시간이 넘으면 결과를 믿을 수 있습니다'}</p>
-<section><h2>${D.confident?'새 맥북 권장 사양':'새 맥북 권장 사양 (임시)'}</h2><div class="specs">${D.specs.map(s=>`<div><span class="sub">${esc(s[0])}</span><b>${esc(s[1])}</b></div>`).join('')}</div></section>
-<section><h2>항목별 판정</h2><div class="scroll"><table><tr><th>항목<th>상태<th>근거<th>결론</tr>${D.verdicts.map(v=>`<tr><td><b>${v.title}</b><td class="lv ${v.level}"><i>${LV[v.level][0]}</i>${LV[v.level][1]}<td>${esc(v.evidence)}<td>${esc(v.advice)}</tr>`).join('')}</table></div></section>
+<p class="sub">${dt(D.from,day)}부터 ${dt(D.to,day)}까지 실제로 쓴 ${hr(D.activeHours)}을 살펴봤습니다.</p>
+${D.confident?'':`<div class="pg" role="img" aria-label="기록 ${Math.round(prog*100)}%"><span style="width:${Math.max(2,prog*100)}%"></span></div><p class="sub">믿을 만한 결과가 나오려면 ${D.needDays}일, ${D.needHours}시간 이상 필요합니다. 지금은 ${D.activeDays}일, ${hr(D.activeHours)}입니다. 앱만 켜 두면 됩니다.</p>`}
+<section><h2>${D.confident?'새 맥북은 이렇게 고르세요':'새 맥북은 이렇게 고르세요 (임시)'}</h2><div class="specs">${D.specs.map(s=>`<div><span class="sub">${esc(s.label)}</span><b>${esc(s.value)}</b><span class="sub">${esc(s.why)}<br>${esc(s.now)}</span></div>`).join('')}</div></section>
+<section><h2>지금 맥북은 어떤가요</h2><p class="sub">누르면 판단한 근거가 나옵니다.</p><div class="qs">${D.verdicts.map(v=>`<details><summary><span class="q"><span class="lv ${v.level}"><i>${LV[v.level][0]}</i>${LV[v.level][1]}</span><span><b>${esc(v.question)}</b><br>${esc(v.plain)}</span></span></summary><div class="why"><p><b>${esc(v.title)}</b> ${esc(v.evidence)}</p><p>${esc(v.advice)}.</p><p class="sub">${HOW[v.key]}</p></div></details>`).join('')}</div></section>
 ${D.fixes.length?`<section><h2>사기 전에 해볼 것</h2><ul>${D.fixes.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></section>`:''}
-<section><h2>RAM이 얼마나 필요했나</h2><p class="sub">압축과 스왑 없이 모두 RAM에 담았을 때의 크기입니다. 당장 안 쓰는 데이터도 포함되어 실제 필요량보다 크게 나옵니다.</p>
-<div class="bk">${D.demandBuckets.map(b=>`<span>${b.label}</span><div><span style="width:${b.share*100}%"></span></div><span class="n">${pc(b.share*100)}</span>`).join('')}</div></section>
-<section><div class="head"><div><h2>언제 어떤 앱이 많이 썼나</h2><p class="sub" id="hs"></p></div><div class="ctl"><div class="seg" id="sp"></div><div class="seg" id="sm"></div></div></div><div class="scroll"><div class="hm" id="hm"></div></div><div class="lg" id="lg"></div>
-<h3 id="pt"></h3><div class="scroll" id="ps"></div></section>
-<section><h2>앱별 사용량</h2><p class="sub">CPU는 모든 코어를 합쳐 100%입니다. 최대는 상위 1% 지점입니다. 앱이 켜져 있던 시간 기준이라 위 그림과 다를 수 있습니다.</p><div class="scroll"><table><tr><th>앱<th class="n">앞에 띄운 시간<th class="n">RAM 평균<th class="n">RAM 최대<th class="n">CPU 평균<th class="n">CPU 최대<th class="n">GPU 평균<th class="n">GPU 최대</tr>${D.apps.map(a=>`<tr><td>${esc(a.name)}<td class="n">${a.frontHours.toFixed(1)}시간<td class="n">${mem(a.memAvgMB)}<td class="n">${mem(a.memPeakMB)}<td class="n">${pc(a.cpuAvg)}<td class="n">${pc(a.cpuPeak)}<td class="n">${pc(a.gpuAvg)}<td class="n">${pc(a.gpuPeak)}</tr>`).join('')}</table></div></section>
-<section><h2>느려졌을 만한 순간</h2><p class="sub">RAM, CPU, GPU 부족이나 심한 발열이 1분 가까이 이어진 때를 자동으로 찾았습니다. 모두 ${D.episodeCount}번${D.episodeCount>30?'이며 최근 30번만 보여 줍니다':'입니다'}.</p>${D.episodes.length?`<div class="scroll"><table><tr><th>시작<th class="n">지속<th>부족했던 것<th class="n">CPU<th class="n">GPU<th class="n">RAM 필요량<th>많이 쓰던 앱</tr>${D.episodes.map(k=>`<tr><td>${dt(k.ts,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}<td class="n">${Math.max(1,Math.round(k.minutes))}분<td><b>${esc(k.cause)}</b><td class="n">${pc(k.cpu)}<td class="n">${pc(k.gpu)}<td class="n">${k.demandGB.toFixed(1)}GB<td>${k.topApps.map(esc).join(', ')}</tr>`).join('')}</table></div>`:''}</section>`;
+${facts.length?`<section><h2>눈에 띄는 앱</h2><div class="specs">${facts.map(f=>`<div><span class="sub">${f[0]}</span><b class="ap">${esc(f[1])}</b><span class="sub">${f[2]}</span></div>`).join('')}</div></section>`:''}
+<div class="dh"><h2>자세히 보기</h2><button id="all"></button></div>
+${fold('d-when','언제 어떤 앱이 많이 썼나',busy?`맥북이 가장 바쁜 시간은 ${busy.full}입니다. 시간대, 일, 주, 월로 볼 수 있습니다`:'',`<div class="head"><p class="sub" id="hs"></p><div class="ctl"><div class="seg" id="sp"></div><div class="seg" id="sm"></div></div></div><div class="scroll"><div class="hm" id="hm"></div></div><div class="lg" id="lg"></div><h3 id="pt"></h3><div class="scroll" id="ps"></div>`)}
+${fold('d-slow','느려졌을 만한 순간',D.episodeCount?`모두 ${D.episodeCount}번 있었습니다`:'아직 없습니다',`<p class="sub">RAM, CPU, GPU 부족이나 심한 발열이 1분 가까이 이어진 때를 자동으로 찾습니다.${D.episodeCount>30?' 최근 30번만 보여 줍니다.':''}</p>${D.episodes.length?`<div class="scroll"><table><tr><th>시작<th class="n">지속<th>부족했던 것<th class="n">CPU<th class="n">GPU<th class="n">RAM 필요량<th>많이 쓰던 앱</tr>${D.episodes.map(k=>`<tr><td>${dt(k.ts,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}<td class="n">${Math.max(1,Math.round(k.minutes))}분<td><b>${esc(k.cause)}</b><td class="n">${pc(k.cpu)}<td class="n">${pc(k.gpu)}<td class="n">${k.demandGB.toFixed(1)}GB<td>${k.topApps.map(esc).join(', ')}</tr>`).join('')}</table></div>`:''}`)}
+${fold('d-ram','RAM이 얼마나 필요했나',`사용 시간의 ${pc(top.share*100)} 동안 ${top.label} 구간이었습니다`,`<p class="sub">압축과 스왑 없이 모두 RAM에 담았을 때의 크기입니다. 당장 안 쓰는 데이터도 포함되어 실제 필요량보다 크게 나옵니다.</p><div class="bk">${D.demandBuckets.map(b=>`<span>${b.label}</span><div><span style="width:${b.share*100}%"></span></div><span class="n">${pc(b.share*100)}</span>`).join('')}</div>`)}
+${fold('d-apps','앱별 사용량',`${D.apps.length}개 앱의 RAM, CPU, GPU 평균과 최대`,`<p class="sub">CPU는 모든 코어를 합쳐 100%입니다. 최대는 상위 1% 지점입니다. 앱이 켜져 있던 시간만 평균을 내므로 다른 그림과 다를 수 있습니다.</p><div class="scroll"><table><tr><th>앱<th class="n">앞에 띄운 시간<th class="n">RAM 평균<th class="n">RAM 최대<th class="n">CPU 평균<th class="n">CPU 최대<th class="n">GPU 평균<th class="n">GPU 최대</tr>${D.apps.map(a=>`<tr><td>${esc(a.name)}<td class="n">${a.frontHours.toFixed(1)}시간<td class="n">${mem(a.memAvgMB)}<td class="n">${mem(a.memPeakMB)}<td class="n">${pc(a.cpuAvg)}<td class="n">${pc(a.cpuPeak)}<td class="n">${pc(a.gpuAvg)}<td class="n">${pc(a.gpuPeak)}</tr>`).join('')}</table></div>`)}
+${fold('d-words','용어 설명','RAM, CPU, GPU가 무엇인지',`<dl><dt>RAM</dt><dd>책상 넓이입니다. 넓을수록 앱과 탭을 많이 펼쳐 놓아도 느려지지 않습니다. 맥북은 산 뒤에 늘릴 수 없습니다.</dd><dt>CPU</dt><dd>일하는 사람의 손입니다. 파일 변환이나 계산처럼 힘든 작업의 속도를 정합니다.</dd><dt>GPU</dt><dd>그림 그리는 손입니다. 영상 편집, 게임, 큰 모니터를 쓸 때 일합니다.</dd><dt>발열</dt><dd>맥북은 뜨거워지면 스스로 속도를 낮춥니다. Air에는 팬이 없어 오래 힘든 작업을 하면 더 그렇습니다.</dd><dt>저장 공간</dt><dd>서랍입니다. 사진, 앱, 파일이 들어갑니다. 외장 저장 장치로 늘릴 수 있습니다.</dd><dt>스왑</dt><dd>RAM이 모자랄 때 저장 공간을 잠시 빌려 쓰는 것입니다. RAM보다 훨씬 느립니다.</dd></dl>`)}`;
+// 펼친 상태는 이 브라우저에만 기억한다. 저장이 막혀 있어도 동작한다.
+const cards=[...document.querySelectorAll('details.card')],all=document.getElementById('all');
+try{const o=JSON.parse(localStorage.getItem('macfit-open')||'[]');cards.forEach(c=>c.open=o.includes(c.id))}catch{}
+const sync=()=>{all.textContent=cards.every(c=>c.open)?'모두 접기':'모두 펼치기'};
+cards.forEach(c=>c.addEventListener('toggle',()=>{sync();try{localStorage.setItem('macfit-open',JSON.stringify(cards.filter(x=>x.open).map(x=>x.id)))}catch{}}));
+all.onclick=()=>{const v=!cards.every(c=>c.open);cards.forEach(c=>c.open=v)};sync();
+// 인쇄하거나 PDF로 저장할 때는 모두 펼친다.
+let was;addEventListener('beforeprint',()=>{const d=[...document.querySelectorAll('details')];was=d.map(x=>[x,x.open]);d.forEach(x=>x.open=true)});
+addEventListener('afterprint',()=>was&&was.forEach(([x,o])=>x.open=o));
 const M={RAM:['memMB',mem,[100,256,512,1024,2048,4096,8192]],CPU:['cpu',pc,[.5,2,5,10,20,40,70]],GPU:['gpu',pc,[.5,2,5,10,20,40,70]]};
 const $=i=>document.getElementById(i),tip=$('tip'),hm=$('hm');
 const col=(v,b)=>`var(--h${b.filter(x=>v>=x).length})`;

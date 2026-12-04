@@ -22,11 +22,14 @@ struct Gen {
             s.memDemandMB = (demandGB + 2 * r - 1) * 1024; s.memUsedMB = min(14, demandGB) * 1024
             s.diskUsedGB = disk; s.front = k % 960 < 600 ? "Google Chrome" : "Figma"
             ss.append(s)
-            let heavy = runaway ? "SyncHelper" : s.front
-            aa.append(AppSample(ts: ts, name: "Google Chrome", cpu: 4, gpu: 3, memMB: 4200 + 500 * r))
-            aa.append(AppSample(ts: ts, name: "Figma", cpu: 3, gpu: 6, memMB: 1800))
-            aa.append(AppSample(ts: ts, name: "KakaoTalk", cpu: 0.6, gpu: 0, memMB: 420))
-            aa.append(AppSample(ts: ts, name: heavy, cpu: s.cpu - 8, gpu: max(0, s.gpu - 10), memMB: 300))
+            // 실제 수집처럼 앱마다 한 줄만 넣는다.
+            var now = [AppSample(ts: ts, name: "Google Chrome", cpu: 4, gpu: 3, memMB: 4200 + 500 * r),
+                       AppSample(ts: ts, name: "Figma", cpu: 3, gpu: 6, memMB: 1800),
+                       AppSample(ts: ts, name: "KakaoTalk", cpu: 0.6, gpu: 0, memMB: 420)]
+            if runaway { now.append(AppSample(ts: ts, name: "SyncHelper", cpu: 0, gpu: 0, memMB: 300)) }
+            let h = now.firstIndex { $0.name == (runaway ? "SyncHelper" : s.front) }!
+            now[h].cpu += s.cpu - 8; now[h].gpu += max(0, s.gpu - 10)
+            aa += now
         } }
         return (ss, aa)
     }
@@ -36,7 +39,7 @@ struct Gen {
                               ramGB: 16, cores: 10, diskGB: 494)!
     }
 }
-func spec(_ r: Report, _ k: String) -> String { r.specs.first { $0[0] == k }![1] }
+func spec(_ r: Report, _ k: String) -> String { r.specs.first { $0.label == k }!.value }
 func level(_ r: Report, _ k: String) -> Level { r.verdicts.first { $0.key == k }!.level }
 
 print("가벼운 사용")
@@ -64,6 +67,13 @@ r = Gen(cpu: 0.15, runaway: true).report()
 check(spec(r, "칩") == "기본 칩" && r.fixes.contains { $0.hasPrefix("SyncHelper") }, "백그라운드 앱이면 앱부터 점검")
 r = Gen(cpu: 0.15, hot: 0.15).report()
 check(spec(r, "냉각") == "팬 있는 모델" && spec(r, "칩") == "기본 칩", "발열 동반이면 냉각 우선")
+
+print("쉬운 설명")
+check(Advisor.perDay(0.12) == "하루 8시간 쓴다면 약 58분입니다." && Advisor.perDay(0.25).contains("2.0시간") && Advisor.perDay(0.001).contains("1분도"), "비율을 하루 시간으로")
+r = Gen(demandGB: 22, tight: 0.12).report()
+check(r.verdicts[0].plain.hasPrefix("자주 버거워합니다. 하루 8시간 쓴다면 약 5") && r.specs[0].now == "지금 16GB보다 크게", "RAM 부족 문장")
+check(Gen(demandGB: 19).report().verdicts[0].plain.contains("여유가 많지 않"), "버티지만 여유 적은 문장")
+check(Gen(cpu: 0.15, runaway: true).report().verdicts.first { $0.key == "cpu" }!.plain.hasPrefix("SyncHelper"), "앱 하나가 원인인 문장")
 
 print("느려진 순간 자동 감지")
 func seq(_ bad: Set<Int>, _ set: (inout Sample) -> Void) -> [Episode] {
@@ -124,7 +134,7 @@ let (s, a) = Gen(days: 1).make()
 try st.insert([(s[0], a.filter { $0.ts == s[0].ts }), (s[1], [])])
 let back = try st.samples()
 check(back.count == 2 && back[0].cpu == s[0].cpu && back[0].front == s[0].front, "쓰고 다시 읽기")
-check(try st.apps().count == 4, "앱 기록")
+check(try st.apps().count == 3, "앱 기록")
 let dayStart = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: s[0].ts)).timeIntervalSince1970
 try st.compact(now: s[0].ts + 89 * 86400)
 check(try st.samples().count == 2 && st.oldDays().isEmpty, "90일 안의 기록은 그대로")
