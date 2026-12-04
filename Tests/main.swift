@@ -96,6 +96,27 @@ check(Collector.appName(path: "/usr/bin/ssh") == nil, "앱이 아닌 프로그�
 
 check(Collector.megabytes("888M+") == 888 && Collector.megabytes("2048K") == 2 && Collector.megabytes("PID") == nil, "top 메모리 해석")
 
+print("일, 주, 월")
+do {
+    var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Asia/Seoul")!
+    func day(_ y: Int, _ m: Int, _ d: Int) -> Double { cal.date(from: DateComponents(year: y, month: m, day: d))!.timeIntervalSince1970 }
+    func t(_ h: Double, _ cpu: Double) -> Tally {
+        var x = Tally(); x.sec = h * 3600; x.cpu = cpu * x.sec; x.episodes = 1; x.apps = ["A": [cpu * x.sec, 0, 100 * x.sec]]; return x
+    }
+    // 2026-11-29는 일요일, 11-30은 월요일
+    let v = Periods.views(hourly: [:], daily: [day(2026, 11, 29): t(1, 10), day(2026, 11, 30): t(1, 20), day(2026, 12, 1): t(3, 40)], calendar: cal)
+    check(v.map(\.key) == ["hour", "day", "week", "month"] && v.map(\.columns.count) == [24, 7, 4, 3], "보기 4종과 최소 칸 수")
+    let w = v[2].columns, mo = v[3].columns
+    check(w[3].full == "11/30~12/6" && w[3].hours == 4 && w[3].cpu == 35 && w[2].hours == 1, "월요일 시작, 사용 시간으로 가중 평균")
+    check(mo.map(\.label) == ["10월", "11월", "12월"] && mo[1].hours == 2 && mo[1].cpu == 15 && mo[1].episodes == 2 && mo[0].hours == 0, "월 합계와 빈 달")
+    check(v[3].apps[0].cpu == [0, 15, 40], "앱별 값도 같은 방식")
+    var many: [Double: Tally] = [:]
+    for i in 0..<400 { many[cal.date(byAdding: .day, value: i, to: Date(timeIntervalSince1970: day(2025, 11, 1)))!.timeIntervalSince1970] = t(1, 10) }
+    check(Periods.views(hourly: [:], daily: many, calendar: cal).map(\.columns.count) == [24, 31, 26, 12], "최대 칸 수")
+    let g = Gen(demandGB: 22, tight: 0.12).report()
+    check(g.views.allSatisfy { abs($0.columns.reduce(0) { $0 + $1.hours } - 56) < 0.1 && $0.columns.reduce(0) { $0 + $1.episodes } == g.episodeCount }, "네 보기의 사용 시간과 횟수가 일치")
+}
+
 print("저장소")
 let tmp = NSTemporaryDirectory() + "macfit-\(UUID().uuidString).db"
 let st = try Store(path: tmp)
@@ -104,14 +125,40 @@ try st.insert([(s[0], a.filter { $0.ts == s[0].ts }), (s[1], [])])
 let back = try st.samples()
 check(back.count == 2 && back[0].cpu == s[0].cpu && back[0].front == s[0].front, "쓰고 다시 읽기")
 check(try st.apps().count == 4, "앱 기록")
-try st.prune(now: s[0].ts + 91 * 86400)
-check(try st.samples().isEmpty && st.apps().isEmpty, "90일 지난 기록 삭제")
+let dayStart = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: s[0].ts)).timeIntervalSince1970
+try st.compact(now: s[0].ts + 89 * 86400)
+check(try st.samples().count == 2 && st.oldDays().isEmpty, "90일 안의 기록은 그대로")
+try st.compact(now: s[0].ts + 92 * 86400)
+let od = try st.oldDays()
+check(try st.samples().isEmpty && st.apps().isEmpty && od.count == 1, "90일 지난 기록은 하루 합계로 줄임")
+check(abs((od[dayStart]?.sec ?? 0) - 60) < 1e-6 && od[dayStart]?.apps["Figma"] != nil, "줄인 뒤에도 시간과 앱이 남음")
+try st.compact(now: s[0].ts + 93 * 86400)
+check(try st.oldDays().count == 1, "다시 줄여도 유지")
+try st.wipe()
+check(try st.oldDays().isEmpty, "모두 지우기")
 for e in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: tmp + e) }
 
+if CommandLine.arguments.contains("perf") {
+    // 하루 8시간씩 90일, 앱 12개를 채워 파일 크기와 리포트 시간을 잰다.
+    let p = NSTemporaryDirectory() + "macfit-perf.db"; let ps = try Store(path: p)
+    for d in 0..<90 {
+        try ps.insert((0..<960).map { k in
+            var x = s[k]; x.ts += Double(d) * 86400
+            return (x, (0..<12).map { AppSample(ts: x.ts, name: "Application \($0)", cpu: 1.234, gpu: 0.5, memMB: 300.25) })
+        })
+    }
+    try ps.flushLog()
+    print("90일 파일 \((try FileManager.default.attributesOfItem(atPath: p)[.size] as! Int) / 1_000_000)MB")
+    let t0 = Date()
+    _ = Advisor.report(samples: try ps.samples(), apps: try ps.apps(), machine: "", ramGB: 16, cores: 10, diskGB: 494)
+    print(String(format: "리포트 %.1f초", Date().timeIntervalSince(t0)))
+    for e in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: p + e) }
+    exit(0)
+}
 if CommandLine.arguments.count > 1 {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1])
     let tpl = try String(contentsOf: URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    try ReportPage.html(Gen(demandGB: 22, tight: 0.12, cpu: 0.03).report(), template: tpl)
+    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03).report(), template: tpl)
         .write(to: dir.appendingPathComponent("sample.html"), atomically: true, encoding: .utf8)
 }
 print(failed == 0 ? "모두 통과" : "\(failed)건 실패"); exit(failed == 0 ? 0 : 1)

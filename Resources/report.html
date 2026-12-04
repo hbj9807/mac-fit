@@ -11,7 +11,7 @@
 body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif;word-break:keep-all}
 main{max-width:1000px;margin:0 auto;padding:40px 20px 64px}
 h1{font-size:30px;line-height:1.3;margin:4px 0 8px;letter-spacing:-.01em}
-h2{font-size:18px;margin:0 0 4px}
+h2{font-size:18px;margin:0 0 4px}h3{font-size:15px;margin:24px 0 0}
 p{margin:0}.sub{color:var(--ink2);font-size:13px}
 section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:16px}
 .specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px 24px;margin-top:24px}
@@ -28,11 +28,11 @@ ul{margin:10px 0 0;padding-left:20px}li+li{margin-top:6px}
 .bk{display:grid;grid-template-columns:80px 1fr 56px;gap:8px 12px;align-items:center;margin-top:14px;font-size:14px}
 .bk div{height:16px}.bk div span{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0}
 .head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:start}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.ctl{display:flex;gap:8px;flex-wrap:wrap}.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;background:none;color:var(--ink2);font:inherit;font-size:13px;padding:5px 14px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
 .seg button:focus-visible{outline:2px solid var(--bar);outline-offset:-2px}
-.hm{display:grid;grid-template-columns:150px repeat(24,minmax(20px,1fr));gap:2px;min-width:720px;margin-top:14px;font-size:12px}
+.hm{display:grid;gap:2px;margin-top:14px;font-size:12px}
 .hm .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:8px;line-height:24px;font-size:13px}
 .hm .c{height:24px;border-radius:3px}.hm .c:hover{outline:2px solid var(--ink)}
 .hm .x{color:var(--ink2);text-align:center}.hm .none{background:none;border:1px dashed var(--line)}
@@ -56,21 +56,29 @@ m.innerHTML=`
 ${D.fixes.length?`<section><h2>사기 전에 해볼 것</h2><ul>${D.fixes.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></section>`:''}
 <section><h2>RAM이 얼마나 필요했나</h2><p class="sub">압축과 스왑 없이 모두 RAM에 담았을 때의 크기입니다. 당장 안 쓰는 데이터도 포함되어 실제 필요량보다 크게 나옵니다.</p>
 <div class="bk">${D.demandBuckets.map(b=>`<span>${b.label}</span><div><span style="width:${b.share*100}%"></span></div><span class="n">${pc(b.share*100)}</span>`).join('')}</div></section>
-<section><div class="head"><div><h2>언제 어떤 앱이 많이 썼나</h2><p class="sub" id="hs"></p></div><div class="seg" id="seg"></div></div><div class="scroll"><div class="hm" id="hm"></div></div><div class="lg" id="lg"></div></section>
+<section><div class="head"><div><h2>언제 어떤 앱이 많이 썼나</h2><p class="sub" id="hs"></p></div><div class="ctl"><div class="seg" id="sp"></div><div class="seg" id="sm"></div></div></div><div class="scroll"><div class="hm" id="hm"></div></div><div class="lg" id="lg"></div>
+<h3 id="pt"></h3><div class="scroll" id="ps"></div></section>
 <section><h2>앱별 사용량</h2><p class="sub">CPU는 모든 코어를 합쳐 100%입니다. 최대는 상위 1% 지점입니다. 앱이 켜져 있던 시간 기준이라 위 그림과 다를 수 있습니다.</p><div class="scroll"><table><tr><th>앱<th class="n">앞에 띄운 시간<th class="n">RAM 평균<th class="n">RAM 최대<th class="n">CPU 평균<th class="n">CPU 최대<th class="n">GPU 평균<th class="n">GPU 최대</tr>${D.apps.map(a=>`<tr><td>${esc(a.name)}<td class="n">${a.frontHours.toFixed(1)}시간<td class="n">${mem(a.memAvgMB)}<td class="n">${mem(a.memPeakMB)}<td class="n">${pc(a.cpuAvg)}<td class="n">${pc(a.cpuPeak)}<td class="n">${pc(a.gpuAvg)}<td class="n">${pc(a.gpuPeak)}</tr>`).join('')}</table></div></section>
 <section><h2>느려졌을 만한 순간</h2><p class="sub">RAM, CPU, GPU 부족이나 심한 발열이 1분 가까이 이어진 때를 자동으로 찾았습니다. 모두 ${D.episodeCount}번${D.episodeCount>30?'이며 최근 30번만 보여 줍니다':'입니다'}.</p>${D.episodes.length?`<div class="scroll"><table><tr><th>시작<th class="n">지속<th>부족했던 것<th class="n">CPU<th class="n">GPU<th class="n">RAM 필요량<th>많이 쓰던 앱</tr>${D.episodes.map(k=>`<tr><td>${dt(k.ts,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}<td class="n">${Math.max(1,Math.round(k.minutes))}분<td><b>${esc(k.cause)}</b><td class="n">${pc(k.cpu)}<td class="n">${pc(k.gpu)}<td class="n">${k.demandGB.toFixed(1)}GB<td>${k.topApps.map(esc).join(', ')}</tr>`).join('')}</table></div>`:''}</section>`;
-const M={RAM:['hourMemMB','totalMemMB',mem,[100,256,512,1024,2048,4096,8192]],CPU:['hourCPU','totalCPU',pc,[.5,2,5,10,20,40,70]],GPU:['hourGPU','totalGPU',pc,[.5,2,5,10,20,40,70]]};
-const tip=document.getElementById('tip'),hm=document.getElementById('hm');
+const M={RAM:['memMB',mem,[100,256,512,1024,2048,4096,8192]],CPU:['cpu',pc,[.5,2,5,10,20,40,70]],GPU:['gpu',pc,[.5,2,5,10,20,40,70]]};
+const $=i=>document.getElementById(i),tip=$('tip'),hm=$('hm');
 const col=(v,b)=>`var(--h${b.filter(x=>v>=x).length})`;
-function draw(k){const[key,tot,f,b]=M[k];
- document.getElementById('seg').innerHTML=Object.keys(M).map(x=>`<button aria-pressed="${x===k}">${x}</button>`).join('');
- document.querySelectorAll('#seg button').forEach(e=>e.onclick=()=>draw(e.textContent));
- document.getElementById('hs').textContent=`시각별 평균 ${k} 사용량입니다. 점선 칸은 기록이 없는 시간입니다.`;
- const sum=a=>a[key].reduce((s,v,i)=>s+v*D.hoursSeen[i],0);
- const rows=[{name:'맥북 전체',v:D[tot]},...[...D.apps].sort((a,b)=>sum(b)-sum(a)).slice(0,12).map(a=>({name:a.name,v:a[key]}))];
- hm.innerHTML=rows.map(r=>`<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div>`+r.v.map((v,h)=>D.hoursSeen[h]>0?`<div class="c" style="background:${col(v,b)}" data-t="${esc(r.name)} · ${h}시 · ${f(v)}"></div>`:'<div class="c none"></div>').join('')).join('')+'<div></div>'+[...Array(24).keys()].map(h=>`<div class="x">${h%3?'':h+'시'}</div>`).join('');
- document.getElementById('lg').innerHTML=`<em>${f(b[0])} 미만</em>`+[0,1,2,3,4,5,6,7].map(i=>`<span style="background:var(--h${i})"></span>`).join('')+`<em>${f(b[6])} 이상</em>`}
+let P=D.views[0].key,K='RAM';
+function seg(id,items,cur,set){$(id).innerHTML=items.map(([k,t])=>`<button data-k="${k}" aria-pressed="${k===cur}">${t}</button>`).join('');
+ $(id).querySelectorAll('button').forEach(e=>e.onclick=()=>{set(e.dataset.k);draw();$(id).querySelector('[aria-pressed=true]').focus()})}
+function draw(){const[key,f,b]=M[K],V=D.views.find(v=>v.key===P),C=V.columns,n=C.length,hour=P==='hour';
+ seg('sp',D.views.map(v=>[v.key,v.title]),P,k=>P=k);seg('sm',Object.keys(M).map(k=>[k,k]),K,k=>K=k);
+ $('hs').textContent=(hour?'최근 90일을 시각별로 모은':`${V.title}별`)+` 평균 ${K} 사용량입니다. 점선 칸은 기록이 없는 때입니다.`;
+ const sum=a=>a[key].reduce((s,v,i)=>s+v*C[i].hours,0);
+ const rows=[{name:'맥북 전체',v:C.map(c=>c[key])},...[...V.apps].sort((x,y)=>sum(y)-sum(x)).slice(0,12).map(a=>({name:a.name,v:a[key]}))];
+ const step=hour?3:Math.ceil(n/12);
+ hm.style.gridTemplateColumns=`150px repeat(${n},minmax(20px,${n<15?'96px':'1fr'}))`;hm.style.minWidth=n<15?'0':'720px';
+ hm.innerHTML=rows.map(r=>`<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div>`+r.v.map((v,i)=>C[i].hours>0?`<div class="c" style="background:${col(v,b)}" data-t="${esc(r.name)} · ${C[i].full} · ${f(v)}"></div>`:'<div class="c none"></div>').join('')).join('')+'<div></div>'+C.map((c,i)=>`<div class="x">${(hour?i:n-1-i)%step?'':c.label}</div>`).join('');
+ $('lg').innerHTML=`<em>${f(b[0])} 미만</em>`+[0,1,2,3,4,5,6,7].map(i=>`<span style="background:var(--h${i})"></span>`).join('')+`<em>${f(b[6])} 이상</em>`;
+ $('pt').textContent=`${V.title}별 요약`;
+ const L=C.filter(c=>c.hours>0);if(!hour)L.reverse();
+ $('ps').innerHTML=`<table><tr><th>${V.title}<th class="n">사용 시간<th class="n">CPU 평균<th class="n">GPU 평균<th class="n">RAM 필요량 평균<th class="n">부족했던 시간<th class="n">느려진 횟수</tr>${L.map(c=>`<tr><td>${c.full}<td class="n">${c.hours<1?Math.max(1,Math.round(c.hours*60))+'분':c.hours.toFixed(1)+'시간'}<td class="n">${pc(c.cpu)}<td class="n">${pc(c.gpu)}<td class="n">${c.demandGB.toFixed(1)}GB<td class="n">${pc(c.shortShare*100)}<td class="n">${c.episodes}번</tr>`).join('')}</table>`}
 hm.onmousemove=e=>{const t=e.target.dataset.t;tip.style.display=t?'block':'none';if(t){tip.textContent=t;tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=e.clientY+14+'px'}};
 hm.onmouseleave=()=>tip.style.display='none';
-draw('RAM')}
+draw()}
 </script></body></html>

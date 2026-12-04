@@ -41,6 +41,7 @@ final class Store {
           mem_demand REAL, swap_used REAL, swap_mbps REAL, pressure INT, thermal INT, low_power INT,
           present INT, disk_used REAL, front TEXT);
         CREATE TABLE IF NOT EXISTS app(ts REAL, name TEXT, cpu REAL, gpu REAL, mem REAL);
+        CREATE TABLE IF NOT EXISTS day(day REAL PRIMARY KEY, json TEXT);
         CREATE INDEX IF NOT EXISTS app_ts ON app(ts);
         """)
     }
@@ -102,21 +103,41 @@ final class Store {
             throw error
         }
     }
-    /// 90일이 지난 기록은 지운다.
-    func prune(now: Double) throws {
-        let cut = now - 90 * 86400
-        for t in ["sample", "app"] { try run("DELETE FROM \(t) WHERE ts < ?", [cut]) }
+    /// 90일이 지난 상세 기록은 하루치 합계로 줄인다. 날짜 중간에서 자르지 않는다.
+    func compact(now: Double, calendar: Calendar = .current) throws {
+        let cut = calendar.startOfDay(for: Date(timeIntervalSince1970: now - 90 * 86400)).timeIntervalSince1970
+        let old = try samples(before: cut)
+        guard !old.isEmpty else { return }
+        let days = Periods.daily(samples: old, apps: try apps(before: cut), calendar: calendar)
+        try exec("BEGIN")
+        do {
+            for (d, t) in days {
+                try run("INSERT OR REPLACE INTO day VALUES(?,?)",
+                        [d, String(decoding: try JSONEncoder().encode(t), as: UTF8.self)])
+            }
+            for t in ["sample", "app"] { try run("DELETE FROM \(t) WHERE ts < ?", [cut]) }
+            try exec("COMMIT")
+        } catch { try? exec("ROLLBACK"); throw error }
     }
-
+    func oldDays() throws -> [Double: Tally] {
+        var out: [Double: Tally] = [:]
+        try query("SELECT day,json FROM day") { s in
+            guard let c = sqlite3_column_text(s, 1),
+                  let t = try? JSONDecoder().decode(Tally.self, from: Data(String(cString: c).utf8)) else { return }
+            out[sqlite3_column_double(s, 0)] = t
+        }
+        return out
+    }
     func wipe() throws {
-        for t in ["sample", "app"] { try run("DELETE FROM \(t)", []) }
+        for t in ["sample", "app", "day"] { try run("DELETE FROM \(t)", []) }
         try exec("VACUUM")
-        try exec("PRAGMA wal_checkpoint(TRUNCATE)")
+        try flushLog()
     }
+    func flushLog() throws { try exec("PRAGMA wal_checkpoint(TRUNCATE)") }
 
-    func samples() throws -> [Sample] {
+    func samples(before: Double = 1e12) throws -> [Sample] {
         var out: [Sample] = []
-        try query("SELECT * FROM sample ORDER BY ts") { s in
+        try query("SELECT * FROM sample WHERE ts < \(before) ORDER BY ts") { s in
             func d(_ i: Int32) -> Double { sqlite3_column_double(s, i) }
             func n(_ i: Int32) -> Int { Int(sqlite3_column_int64(s, i)) }
             out.append(Sample(ts: d(0), dt: d(1), cpu: d(2), gpu: d(3), memUsedMB: d(4), memDemandMB: d(5),
@@ -126,9 +147,9 @@ final class Store {
         }
         return out
     }
-    func apps() throws -> [AppSample] {
+    func apps(before: Double = 1e12) throws -> [AppSample] {
         var out: [AppSample] = []
-        try query("SELECT ts,name,cpu,gpu,mem FROM app ORDER BY ts") { s in
+        try query("SELECT ts,name,cpu,gpu,mem FROM app WHERE ts < \(before) ORDER BY ts") { s in
             out.append(AppSample(ts: sqlite3_column_double(s, 0),
                                  name: sqlite3_column_text(s, 1).map { String(cString: $0) } ?? "",
                                  cpu: sqlite3_column_double(s, 2), gpu: sqlite3_column_double(s, 3),

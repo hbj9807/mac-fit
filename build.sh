@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 FLAGS=(-O -swift-version 5 -target arm64-apple-macos14.0 -lsqlite3)
 if [ "${1:-}" = test ]; then
-  swiftc "${FLAGS[@]}" Sources/{Store,Collector,Advisor,ReportPage}.swift Tests/main.swift -o build/tests
+  swiftc "${FLAGS[@]}" Sources/{Store,Collector,Advisor,Periods,ReportPage}.swift Tests/main.swift -o build/tests
   exec build/tests "${@:2}"
 fi
 # 바탕화면이 iCloud와 동기화되면 폴더에 속성이 붙어 서명이 실패하므로 임시 폴더에서 만든다.

@@ -13,11 +13,11 @@ struct AppRow: Codable {
     var name: String
     var frontHours: Double
     var cpuAvg, cpuPeak, gpuAvg, gpuPeak, memAvgMB, memPeakMB: Double
-    var hourCPU, hourGPU, hourMemMB: [Double]   // 0시~23시 평균
 }
 /// 자원이 부족했던 구간. 기록에서 자동으로 찾는다.
 struct Episode: Codable {
-    var ts: Double
+    var ts: Double                   // 시작 시각
+    var firstSample: Double
     var minutes: Double
     var cause: String
     var cpu, gpu, demandGB: Double
@@ -35,8 +35,7 @@ struct Report: Codable {
     var fixes: [String]
     var demandBuckets: [Bucket]
     var demandP95GB: Double
-    var hoursSeen: [Double]          // 시각별 기록 시간
-    var totalCPU, totalGPU, totalMemMB: [Double]
+    var views: [PeriodView]          // 시간대, 일, 주, 월
     var apps: [AppRow]
     var episodeCount: Int
     var episodes: [Episode]          // 최근 30건
@@ -71,7 +70,7 @@ enum Advisor {
             var load: [String: Double] = [:]
             for s in g { for a in appsAt[s.ts] ?? [] { load[a.name, default: 0] += byRAM ? a.memMB : a.cpu + a.gpu } }
             let start = g[0].ts - g[0].dt
-            return Episode(ts: start, minutes: (g[g.count - 1].ts - start) / 60,
+            return Episode(ts: start, firstSample: g[0].ts, minutes: (g[g.count - 1].ts - start) / 60,
                            cause: ["RAM", "CPU", "GPU", "발열"].filter(hit.contains).joined(separator: " + "),
                            cpu: avg(\.cpu), gpu: avg(\.gpu), demandGB: avg(\.memDemandMB) / 1024,
                            topApps: load.sorted { $0.value > $1.value }.prefix(3).map(\.key))
@@ -92,7 +91,7 @@ enum Advisor {
     }
     static func diskLabel(_ g: Int) -> String { g >= 1000 ? "\(g / 1000)TB" : "\(g)GB" }
 
-    static func report(samples all: [Sample], apps allApps: [AppSample],
+    static func report(samples all: [Sample], apps allApps: [AppSample], oldDays: [Double: Tally] = [:],
                        machine: String, ramGB: Int, cores: Int, diskGB: Double,
                        calendar: Calendar = .current) -> Report? {
         let ss = all.filter { $0.present }
@@ -202,35 +201,21 @@ enum Advisor {
         }
 
         // 앱별 집계
-        func hour(_ ts: Double) -> Int { calendar.component(.hour, from: Date(timeIntervalSince1970: ts)) }
-        var seen = [Double](repeating: 0, count: 24), tc = seen, tg = seen, tm = seen
-        var dtAt: [Double: Double] = [:], hourAt: [Double: Int] = [:], front: [String: Double] = [:]
-        for s in ss {
-            let h = hour(s.ts)
-            dtAt[s.ts] = s.dt; hourAt[s.ts] = h
-            seen[h] += s.dt; tc[h] += s.cpu * s.dt; tg[h] += s.gpu * s.dt; tm[h] += s.memUsedMB * s.dt
-            front[s.front, default: 0] += s.dt
-        }
-        func perHour(_ v: [Double]) -> [Double] { zip(v, seen).map { $1 > 0 ? $0 / $1 : 0 } }
-        var rows: [AppRow] = []
+        var dtAt: [Double: Double] = [:], front: [String: Double] = [:]
+        for s in ss { dtAt[s.ts] = s.dt; front[s.front, default: 0] += s.dt }
+        var rows: [AppRow] = [], weight: [String: [Double]] = [:]
         for (name, list) in Dictionary(grouping: apps, by: \.name) {
-            var hc = [Double](repeating: 0, count: 24), hg = hc, hm = hc, run = 0.0
-            for a in list {
-                let dt = dtAt[a.ts]!, h = hourAt[a.ts]!
-                run += dt; hc[h] += a.cpu * dt; hg[h] += a.gpu * dt; hm[h] += a.memMB * dt
-            }
+            var run = 0.0, c = 0.0, g = 0.0, m = 0.0
+            for a in list { let dt = dtAt[a.ts]!; run += dt; c += a.cpu * dt; g += a.gpu * dt; m += a.memMB * dt }
+            weight[name] = [c, g, m]
             rows.append(AppRow(name: name, frontHours: (front[name] ?? 0) / 3600,
-                cpuAvg: hc.reduce(0, +) / run, cpuPeak: percentile(list.map(\.cpu), 0.99),
-                gpuAvg: hg.reduce(0, +) / run, gpuPeak: percentile(list.map(\.gpu), 0.99),
-                memAvgMB: hm.reduce(0, +) / run, memPeakMB: percentile(list.map(\.memMB), 0.99),
-                hourCPU: perHour(hc), hourGPU: perHour(hg), hourMemMB: perHour(hm)))
+                cpuAvg: c / run, cpuPeak: percentile(list.map(\.cpu), 0.99),
+                gpuAvg: g / run, gpuPeak: percentile(list.map(\.gpu), 0.99),
+                memAvgMB: m / run, memPeakMB: percentile(list.map(\.memMB), 0.99)))
         }
         // 세 지표 각각의 상위 앱을 모두 남긴다.
         var keep = Set<String>()
-        for k in [\AppRow.hourCPU, \AppRow.hourGPU, \AppRow.hourMemMB] {
-            let w: (AppRow) -> Double = { r in zip(r[keyPath: k], seen).reduce(0) { $0 + $1.0 * $1.1 } }
-            keep.formUnion(rows.sorted { w($0) > w($1) }.prefix(12).map(\.name))
-        }
+        for i in 0..<3 { keep.formUnion(weight.sorted { $0.value[i] > $1.value[i] }.prefix(12).map(\.key)) }
         rows = rows.filter { keep.contains($0.name) }.sorted { $0.memAvgMB > $1.memAvgMB }
 
         if ramLevel != .ok {
@@ -242,6 +227,14 @@ enum Advisor {
         }
 
         let found = episodes(ss, appsAt: appsAt)
+        let hourly = Periods.tallies(ss, appsAt: appsAt, episodes: found) {
+            calendar.component(.hour, from: Date(timeIntervalSince1970: $0))
+        }
+        var daily = Periods.tallies(ss, appsAt: appsAt, episodes: found) {
+            calendar.startOfDay(for: Date(timeIntervalSince1970: $0)).timeIntervalSince1970
+        }
+        for (d, t) in oldDays { daily[d, default: Tally()].add(t) }
+        let views = Periods.views(hourly: hourly, daily: daily, calendar: calendar)
 
         // RAM 선택지별로 필요량이 몇 %의 시간을 차지했는지
         var buckets: [Bucket] = [], lo = 0.0
@@ -274,8 +267,7 @@ enum Advisor {
                               ["냉각", fan ? "팬 있는 모델" : "팬 없어도 됨"],
                               ["저장 공간", "\(diskLabel(disk)) 이상"]],
                       verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,
-                      hoursSeen: seen.map { $0 / 3600 }, totalCPU: perHour(tc), totalGPU: perHour(tg),
-                      totalMemMB: perHour(tm), apps: rows, episodeCount: found.count,
+                      views: views, apps: rows, episodeCount: found.count,
                       episodes: Array(found.suffix(30).reversed()))
     }
 }

@@ -8,7 +8,7 @@ func writeReport(_ store: Store, to url: URL) throws {
     let m = Machine()
     let tpl = try String(contentsOf: Bundle.main.url(forResource: "report", withExtension: "html")
                          ?? URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    let r = Advisor.report(samples: try store.samples(), apps: try store.apps(),
+    let r = Advisor.report(samples: try store.samples(), apps: try store.apps(), oldDays: try store.oldDays(),
                            machine: "\(m.chip) · RAM \(m.ramGB)GB · macOS \(m.os.majorVersion).\(m.os.minorVersion)",
                            ramGB: m.ramGB, cores: m.cores, diskGB: m.diskGB)
     try ReportPage.html(r, template: tpl).write(to: url, atomically: true, encoding: .utf8)
@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let db = DispatchQueue(label: "macfit.db", qos: .utility)
     private var store: Store!
     private var collector: Collector!
+    private var lastCompact = 0.0       // db 큐에서만 접근
     private var paused = false
     private var lastError: String?      // 메인 스레드에서만 접근
     private var lastSaved: Date?
@@ -40,12 +41,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         collector = Collector { [weak self] s, apps in
             guard let self else { return }
             self.db.async {
-                do { try self.store.insert([(s, apps)]); self.saved(nil) }
+                do {
+                    try self.store.insert([(s, apps)])
+                    // 하루에 한 번, 그리고 켤 때 오래된 기록을 줄인다.
+                    if s.ts - self.lastCompact > 86400 { self.lastCompact = s.ts; try self.store.compact(now: s.ts) }
+                    self.saved(nil)
+                }
                 catch { self.saved(error.localizedDescription) }
             }
         }
         collector.start()
-        db.async { try? self.store.prune(now: Date().timeIntervalSince1970) }
     }
     private func saved(_ err: String?) {
         DispatchQueue.main.async { self.lastError = err; if err == nil { self.lastSaved = Date() } }
@@ -112,10 +117,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openReport() {
         let url = home.appendingPathComponent("report.html")
-        db.async {
-            do { try writeReport(self.store, to: url); DispatchQueue.main.async { NSWorkspace.shared.open(url) } }
-            catch { DispatchQueue.main.async { self.alert("리포트를 만들지 못했습니다", error.localizedDescription) } }
+        // 기록이 쌓이면 계산에 RAM을 수백 MB 쓰므로, 끝나면 사라지는 별도 프로세스에서 만든다.
+        let p = Process(), err = Pipe()
+        p.executableURL = Bundle.main.executableURL
+        p.arguments = ["--report", home.appendingPathComponent("usage.db").path, url.path]
+        p.standardError = err
+        p.terminationHandler = { p in
+            let msg = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            DispatchQueue.main.async {
+                if p.terminationStatus == 0 { NSWorkspace.shared.open(url) }
+                else { self.alert("리포트를 만들지 못했습니다", msg) }
+            }
         }
+        do { try p.run() } catch { alert("리포트를 만들지 못했습니다", error.localizedDescription) }
     }
     @objc private func togglePause() {
         paused.toggle()
@@ -156,7 +170,8 @@ if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
     RunLoop.main.run(until: Date().addingTimeInterval(sec))
     c.stop()
 } else if args.count == 4, args[1] == "--report" {
-    try writeReport(try Store(path: args[2]), to: URL(fileURLWithPath: args[3]))
+    do { try writeReport(try Store(path: args[2]), to: URL(fileURLWithPath: args[3])) }
+    catch { FileHandle.standardError.write(Data(error.localizedDescription.utf8)); exit(1) }
 } else {
     let app = NSApplication.shared
     let delegate = AppDelegate()
