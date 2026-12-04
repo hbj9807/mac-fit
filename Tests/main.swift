@@ -5,7 +5,7 @@ var failed = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "  ok   \(what)" : "  FAIL \(what)"); if !ok { failed += 1 } }
 
 struct Gen {
-    var days = 7, demandGB = 12.0, tight = 0.0, cpu = 0.0, gpu = 0.0, hot = 0.0, disk = 200.0, runaway = false
+    var days = 7, demandGB = 12.0, tight = 0.0, cpu = 0.0, gpu = 0.0, hot = 0.0, disk = 200.0, runaway = false, cleanupDay = Int.max
     func make() -> ([Sample], [AppSample]) {
         var ss: [Sample] = [], aa: [AppSample] = []
         let cal = Calendar.current
@@ -18,12 +18,13 @@ struct Gen {
             s.cpu = r < cpu ? 93 : 12 + 20 * r
             s.gpu = r < gpu ? 95 : 8 + 15 * r
             s.thermal = r < hot ? 2 : 0
-            s.pressure = r < tight ? 2 : 1
-            s.memDemandMB = (demandGB + 2 * r - 1) * 1024; s.memUsedMB = min(14, demandGB) * 1024
+            let cleaned = d >= cleanupDay
+            s.pressure = r < (cleaned ? tight / 4 : tight) ? 2 : 1
+            s.memDemandMB = (demandGB + 2 * r - 1 - (cleaned ? 3 : 0)) * 1024; s.memUsedMB = min(14, demandGB) * 1024
             s.diskUsedGB = disk; s.front = k % 960 < 600 ? "Google Chrome" : "Figma"
             ss.append(s)
             // 실제 수집처럼 앱마다 한 줄만 넣는다.
-            var now = [AppSample(ts: ts, name: "Google Chrome", cpu: 4, gpu: 3, memMB: 4200 + 500 * r),
+            var now = [AppSample(ts: ts, name: "Google Chrome", cpu: 4, gpu: 3, memMB: (cleaned ? 1900 : 4200) + 500 * r),
                        AppSample(ts: ts, name: "Figma", cpu: 3, gpu: 6, memMB: 1800),
                        AppSample(ts: ts, name: "KakaoTalk", cpu: 0.6, gpu: 0, memMB: 420)]
             if runaway { now.append(AppSample(ts: ts, name: "SyncHelper", cpu: 0, gpu: 0, memMB: 300)) }
@@ -127,6 +128,13 @@ do {
     check(g.views.allSatisfy { abs($0.columns.reduce(0) { $0 + $1.hours } - 56) < 0.1 && $0.columns.reduce(0) { $0 + $1.episodes } == g.episodeCount }, "네 보기의 사용 시간과 횟수가 일치")
 }
 
+print("구매 기준")
+r = Gen(demandGB: 19).report()
+check(r.need.ramGB == 24 && r.need.minRamGB == 16, "버티는 경우 최소 16GB, 권장 24GB")
+r = Gen(demandGB: 22, tight: 0.12).report()
+check(r.need.ramGB == 32 && r.need.minRamGB == 32, "부족한 경우 최소도 권장값")
+check(!Advisor.ready(hours: 19.9, days: 9) && !Advisor.ready(hours: 50, days: 4) && Advisor.ready(hours: 20, days: 5), "결과 준비 조건")
+
 print("저장소")
 let tmp = NSTemporaryDirectory() + "macfit-\(UUID().uuidString).db"
 let st = try Store(path: tmp)
@@ -135,6 +143,8 @@ try st.insert([(s[0], a.filter { $0.ts == s[0].ts }), (s[1], [])])
 let back = try st.samples()
 check(back.count == 2 && back[0].cpu == s[0].cpu && back[0].front == s[0].front, "쓰고 다시 읽기")
 check(try st.apps().count == 3, "앱 기록")
+let pg = try st.progress()
+check(abs(pg.hours - 60.0 / 3600) < 1e-9 && pg.days == 1, "기록 진행 계산")
 let dayStart = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: s[0].ts)).timeIntervalSince1970
 try st.compact(now: s[0].ts + 89 * 86400)
 check(try st.samples().count == 2 && st.oldDays().isEmpty, "90일 안의 기록은 그대로")
@@ -168,7 +178,7 @@ if CommandLine.arguments.contains("perf") {
 if CommandLine.arguments.count > 1 {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1])
     let tpl = try String(contentsOf: URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03).report(), template: tpl)
+    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74).report(), template: tpl)
         .write(to: dir.appendingPathComponent("sample.html"), atomically: true, encoding: .utf8)
 }
 print(failed == 0 ? "모두 통과" : "\(failed)건 실패"); exit(failed == 0 ? 0 : 1)

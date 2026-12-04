@@ -128,6 +128,14 @@ final class Store {
         }
         return out
     }
+    /// 실제로 쓴 시간과 날짜 수. 결과 준비 여부를 가볍게 확인할 때 쓴다.
+    func progress() throws -> (hours: Double, days: Int) {
+        var r = (hours: 0.0, days: 0)
+        try query("""
+        SELECT COALESCE(SUM(dt),0)/3600, COUNT(DISTINCT date(ts,'unixepoch','localtime')) FROM sample WHERE present=1
+        """) { r = (sqlite3_column_double($0, 0), Int(sqlite3_column_int64($0, 1))) }
+        return r
+    }
     func wipe() throws {
         for t in ["sample", "app", "day"] { try run("DELETE FROM \(t)", []) }
         try exec("VACUUM")

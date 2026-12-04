@@ -11,6 +11,8 @@ struct Verdict: Codable {
     var evidence: String
     var advice: String
 }
+/// 구매 후보를 비교할 기준. min은 지금처럼 쓸 수 있는 최소, 나머지는 권장값이다.
+struct Need: Codable { var ramGB, minRamGB: Int; var better, fan: Bool; var diskGB: Int; var usedGB: Double }
 struct Spec: Codable { var label, value, why, now: String }
 struct AppRow: Codable {
     var name: String
@@ -35,6 +37,7 @@ struct Report: Codable {
     var headline: String
     var needHours: Double, needDays: Int
     var specs: [Spec]
+    var need: Need
     var verdicts: [Verdict]
     var fixes: [String]
     var demandBuckets: [Bucket]
@@ -52,6 +55,7 @@ enum Advisor {
     static let diskOptions = [256, 512, 1000, 2000, 4000, 8000]
     static let cpuFull = 80.0, gpuFull = 85.0, swapBusy = 2.0   // %, %, MB/s
 
+    static func ready(hours: Double, days: Int) -> Bool { hours >= minHours && days >= minDays }
     static func ramTight(_ s: Sample) -> Bool { s.pressure >= 2 || s.swapMBps >= swapBusy }
 
     static func causes(_ s: Sample) -> [String] {
@@ -111,7 +115,7 @@ enum Advisor {
         func share(_ f: (Sample) -> Bool) -> Double { ss.reduce(0) { $0 + (f($1) ? $1.dt : 0) } / total }
         let days = Set(ss.map { calendar.startOfDay(for: Date(timeIntervalSince1970: $0.ts)) }).count
         let hours = total / 3600
-        let confident = hours >= minHours && days >= minDays
+        let confident = ready(hours: hours, days: days)
 
         let activeTS = Set(ss.map(\.ts))
         let apps = allApps.filter { activeTS.contains($0.ts) }
@@ -297,6 +301,8 @@ enum Advisor {
                                    now: fan ? "Air보다 Pro" : "Air로 충분"),
                               Spec(label: "저장 공간", value: "\(diskLabel(disk)) 이상", why: "사진과 파일을 담는 공간",
                                    now: String(format: "지금 %.0fGB 사용", used))],
+                      need: Need(ramGB: ram, minRamGB: ramLevel == .ok ? min(ramGB, ram) : ram, better: better, fan: fan,
+                                 diskGB: disk, usedGB: used),
                       verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,
                       views: views, apps: rows, episodeCount: found.count,
                       episodes: Array(found.suffix(30).reversed()))

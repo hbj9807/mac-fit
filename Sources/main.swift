@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import UserNotifications
 
 let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("MacFit", isDirectory: true)
@@ -14,14 +15,17 @@ func writeReport(_ store: Store, to url: URL) throws {
     try ReportPage.html(r, template: tpl).write(to: url, atomically: true, encoding: .utf8)
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     private var item: NSStatusItem!
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var pauseItem: NSMenuItem!, loginItem: NSMenuItem!
     private let db = DispatchQueue(label: "macfit.db", qos: .utility)
     private var store: Store!
     private var collector: Collector!
-    private var lastCompact = 0.0       // db 큐에서만 접근
+    private var lastCompact = 0.0, lastReadyCheck = 0.0   // db 큐에서만 접근
+    private var readyUnseen: Bool {      // 결과가 준비됐지만 아직 리포트를 열지 않음
+        UserDefaults.standard.bool(forKey: "ready") && !UserDefaults.standard.bool(forKey: "readySeen")
+    }
     private var paused = false
     private var lastError: String?      // 메인 스레드에서만 접근
     private var lastSaved: Date?
@@ -38,6 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         guard consent() else { NSApp.terminate(nil); return }
         buildMenu()
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         collector = Collector { [weak self] s, apps in
             guard let self else { return }
             self.db.async {
@@ -45,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     try self.store.insert([(s, apps)])
                     // 하루에 한 번, 그리고 켤 때 오래된 기록을 줄인다.
                     if s.ts - self.lastCompact > 86400 { self.lastCompact = s.ts; try self.store.compact(now: s.ts) }
+                    if s.ts - self.lastReadyCheck > 1800 { self.lastReadyCheck = s.ts; try self.checkReady() }
                     self.saved(nil)
                 }
                 catch { self.saved(error.localizedDescription) }
@@ -54,6 +62,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private func saved(_ err: String?) {
         DispatchQueue.main.async { self.lastError = err; if err == nil { self.lastSaved = Date() } }
+    }
+
+    /// 기록이 충분해지면 한 번만 알린다. db 큐에서 부른다.
+    private func checkReady() throws {
+        guard !UserDefaults.standard.bool(forKey: "ready") else { return }
+        let p = try store.progress()
+        guard Advisor.ready(hours: p.hours, days: p.days) else { return }
+        UserDefaults.standard.set(true, forKey: "ready")
+        DispatchQueue.main.async { self.refreshIcon() }   // 알림이 꺼져 있어도 아이콘으로 알 수 있다
+        let c = UNMutableNotificationContent()
+        c.title = "맥북 사양 결과가 나왔어요"
+        c.body = "\(p.days)일 동안의 기록으로 새 맥북에 필요한 사양을 정리했습니다. 눌러서 확인하세요."
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "ready", content: c, trigger: nil))
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        DispatchQueue.main.async { self.openReport(); done() }
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])
     }
 
     private func consent() -> Bool {
@@ -86,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildMenu() {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        setIcon("gauge.with.dots.needle.50percent")
+        refreshIcon()
         let m = NSMenu(); m.delegate = self
         func add(_ t: String, _ s: Selector) -> NSMenuItem {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i); return i
@@ -101,11 +131,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = add("종료", #selector(quit))
         item.menu = m
     }
-    private func setIcon(_ name: String) {
+    private func refreshIcon() {
+        let name = paused ? "pause.circle" : readyUnseen ? "checkmark.seal.fill" : "gauge.with.dots.needle.50percent"
         item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "맥북 사용량 기록")
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         if let e = lastError { status.title = "저장 실패: \(e)" }
+        else if readyUnseen { status.title = "결과가 나왔습니다. 리포트를 열어 보세요" }
         else if paused { status.title = "기록을 멈췄습니다" }
         else if let t = lastSaved {
             let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
@@ -125,7 +157,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.terminationHandler = { p in
             let msg = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             DispatchQueue.main.async {
-                if p.terminationStatus == 0 { NSWorkspace.shared.open(url) }
+                if p.terminationStatus == 0 {
+                    NSWorkspace.shared.open(url)
+                    if UserDefaults.standard.bool(forKey: "ready") {
+                        UserDefaults.standard.set(true, forKey: "readySeen"); self.refreshIcon()
+                    }
+                }
                 else { self.alert("리포트를 만들지 못했습니다", msg) }
             }
         }
@@ -134,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func togglePause() {
         paused.toggle()
         if paused { collector.stop() } else { collector.start() }
-        setIcon(paused ? "pause.circle" : "gauge.with.dots.needle.50percent")
+        refreshIcon()
     }
     @objc private func toggleLogin() { setLogin(SMAppService.mainApp.status != .enabled) }
     @objc private func wipe() {
@@ -148,6 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         db.async {
             do {
                 try self.store.wipe()
+                for k in ["ready", "readySeen"] { UserDefaults.standard.removeObject(forKey: k) }
+                DispatchQueue.main.async { self.refreshIcon() }
                 try? FileManager.default.removeItem(at: home.appendingPathComponent("report.html"))
             } catch { self.saved(error.localizedDescription) }
         }
