@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     private func buildMenu() {
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         refreshIcon()
         let m = NSMenu(); m.delegate = self
         func add(_ t: String, _ s: Selector) -> NSMenuItem {
@@ -139,8 +139,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         item.menu = m
     }
     private func refreshIcon() {
-        let name = paused ? "pause.circle" : readyUnseen ? "checkmark.seal.fill" : "gauge.with.dots.needle.50percent"
-        item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "맥북 사용량 기록")
+        guard let b = item.button else { return }
+        b.image = IconArt.menuBar()
+        b.setAccessibilityLabel("MacFit")
+        b.appearsDisabled = paused               // 멈추면 흐리게
+        b.title = readyUnseen ? " 결과" : ""      // 결과가 나오면 글자를 붙인다
+        b.imagePosition = readyUnseen ? .imageLeading : .imageOnly
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         status.title = statusText()
@@ -250,6 +254,8 @@ if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
 } else if args.count == 4, args[1] == "--report" {
     do { try writeReport(try Store(path: args[2]), to: URL(fileURLWithPath: args[3])) }
     catch { FileHandle.standardError.write(Data(error.localizedDescription.utf8)); exit(1) }
+} else if args.count == 3, args[1] == "--iconset" {
+    try IconArt.writeIconset(URL(fileURLWithPath: args[2]))
 } else if args.count == 3, args[1] == "--login" {   // status, on, off
     do {
         if args[2] == "on" { try SMAppService.mainApp.register() }
