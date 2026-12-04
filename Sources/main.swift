@@ -8,7 +8,7 @@ func writeReport(_ store: Store, to url: URL) throws {
     let m = Machine()
     let tpl = try String(contentsOf: Bundle.main.url(forResource: "report", withExtension: "html")
                          ?? URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    let r = Advisor.report(samples: try store.samples(), apps: try store.apps(), marks: try store.marks(),
+    let r = Advisor.report(samples: try store.samples(), apps: try store.apps(),
                            machine: "\(m.chip) · RAM \(m.ramGB)GB · macOS \(m.os.majorVersion).\(m.os.minorVersion)",
                            ramGB: m.ramGB, cores: m.cores, diskGB: m.diskGB)
     try ReportPage.html(r, template: tpl).write(to: url, atomically: true, encoding: .utf8)
@@ -87,7 +87,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i); return i
         }
         m.addItem(status); m.addItem(.separator())
-        _ = add("지금 느려요", #selector(slow))
         _ = add("리포트 보기", #selector(openReport))
         m.addItem(.separator())
         pauseItem = add("기록 멈추기", #selector(togglePause))
@@ -111,16 +110,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
-    @objc private func slow() {
-        let ts = Date().timeIntervalSince1970
-        db.async {
-            do { try self.store.insertMark(ts) } catch { self.saved(error.localizedDescription) }
-        }
-        setIcon("checkmark.circle.fill")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            self.setIcon(self.paused ? "pause.circle" : "gauge.with.dots.needle.50percent")
-        }
-    }
     @objc private func openReport() {
         let url = home.appendingPathComponent("report.html")
         db.async {

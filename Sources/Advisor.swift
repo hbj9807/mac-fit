@@ -15,8 +15,10 @@ struct AppRow: Codable {
     var cpuAvg, cpuPeak, gpuAvg, gpuPeak, memAvgMB, memPeakMB: Double
     var hourCPU, hourGPU, hourMemMB: [Double]   // 0시~23시 평균
 }
-struct MarkRow: Codable {
+/// 자원이 부족했던 구간. 기록에서 자동으로 찾는다.
+struct Episode: Codable {
     var ts: Double
+    var minutes: Double
     var cause: String
     var cpu, gpu, demandGB: Double
     var topApps: [String]
@@ -36,7 +38,8 @@ struct Report: Codable {
     var hoursSeen: [Double]          // 시각별 기록 시간
     var totalCPU, totalGPU, totalMemMB: [Double]
     var apps: [AppRow]
-    var marks: [MarkRow]
+    var episodeCount: Int
+    var episodes: [Episode]          // 최근 30건
 }
 
 /// 기록을 "다음 맥북은 어떤 사양이면 되는가"로 바꾼다.
@@ -47,6 +50,33 @@ enum Advisor {
     static let cpuFull = 80.0, gpuFull = 85.0, swapBusy = 2.0   // %, %, MB/s
 
     static func ramTight(_ s: Sample) -> Bool { s.pressure >= 2 || s.swapMBps >= swapBusy }
+
+    static func causes(_ s: Sample) -> [String] {
+        (ramTight(s) ? ["RAM"] : []) + (s.cpu >= cpuFull ? ["CPU"] : [])
+            + (s.gpu >= gpuFull ? ["GPU"] : []) + (s.thermal >= 2 ? ["발열"] : [])
+    }
+
+    /// 부족 상태가 1분 가까이 이어진 구간만 남긴다. 2분 안에 다시 부족해지면 같은 구간으로 본다.
+    static func episodes(_ ss: [Sample], appsAt: [Double: [AppSample]]) -> [Episode] {
+        var groups: [[Sample]] = []
+        for s in ss where !causes(s).isEmpty {
+            if let p = groups.last?.last, s.ts - p.ts <= 120 { groups[groups.count - 1].append(s) }
+            else { groups.append([s]) }
+        }
+        return groups.filter { $0.count >= 2 }.map { g in
+            func avg(_ f: (Sample) -> Double) -> Double { g.reduce(0) { $0 + f($1) } / Double(g.count) }
+            let hit = Set(g.flatMap(causes))
+            // RAM만 부족했다면 RAM 순, 아니면 CPU와 GPU를 많이 쓴 순
+            let byRAM = hit == ["RAM"]
+            var load: [String: Double] = [:]
+            for s in g { for a in appsAt[s.ts] ?? [] { load[a.name, default: 0] += byRAM ? a.memMB : a.cpu + a.gpu } }
+            let start = g[0].ts - g[0].dt
+            return Episode(ts: start, minutes: (g[g.count - 1].ts - start) / 60,
+                           cause: ["RAM", "CPU", "GPU", "발열"].filter(hit.contains).joined(separator: " + "),
+                           cpu: avg(\.cpu), gpu: avg(\.gpu), demandGB: avg(\.memDemandMB) / 1024,
+                           topApps: load.sorted { $0.value > $1.value }.prefix(3).map(\.key))
+        }
+    }
 
     static func percentile(_ v: [Double], _ p: Double) -> Double {
         guard !v.isEmpty else { return 0 }
@@ -62,7 +92,7 @@ enum Advisor {
     }
     static func diskLabel(_ g: Int) -> String { g >= 1000 ? "\(g / 1000)TB" : "\(g)GB" }
 
-    static func report(samples all: [Sample], apps allApps: [AppSample], marks: [Double],
+    static func report(samples all: [Sample], apps allApps: [AppSample],
                        machine: String, ramGB: Int, cores: Int, diskGB: Double,
                        calendar: Calendar = .current) -> Report? {
         let ss = all.filter { $0.present }
@@ -211,28 +241,7 @@ enum Advisor {
             }
         }
 
-        // "지금 느려요"를 누르기 직전 5분
-        let markRows = marks.reversed().compactMap { m -> MarkRow? in
-            let w = all.filter { $0.ts >= m - 300 && $0.ts <= m + 30 }
-            guard !w.isEmpty else { return nil }
-            func avg(_ f: (Sample) -> Double) -> Double { w.reduce(0) { $0 + f($1) } / Double(w.count) }
-            var c: [String] = []
-            if w.contains(where: ramTight) { c.append("RAM") }
-            if w.contains(where: { $0.cpu >= cpuFull }) { c.append("CPU") }
-            if w.contains(where: { $0.gpu >= gpuFull }) { c.append("GPU") }
-            if w.contains(where: { $0.thermal >= 2 }) { c.append("발열") }
-            let ts = Set(w.map(\.ts))
-            var load: [String: Double] = [:]
-            for a in allApps where ts.contains(a.ts) { load[a.name, default: 0] += a.cpu + a.gpu }
-            return MarkRow(ts: m, cause: c.isEmpty ? "수치 이상 없음" : c.joined(separator: " + "),
-                           cpu: avg(\.cpu), gpu: avg(\.gpu), demandGB: avg(\.memDemandMB) / 1024,
-                           topApps: load.sorted { $0.value > $1.value }.prefix(3).map(\.key))
-        }
-        let notSpecs = markRows.count >= 3
-            && markRows.filter { $0.cause == "수치 이상 없음" }.count * 2 > markRows.count
-        if notSpecs {
-            fixes.append("느리다고 표시한 순간의 절반 이상은 자원이 남아 있었습니다. 인터넷 속도나 앱 자체의 문제일 수 있습니다.")
-        }
+        let found = episodes(ss, appsAt: appsAt)
 
         // RAM 선택지별로 필요량이 몇 %의 시간을 차지했는지
         var buckets: [Bucket] = [], lo = 0.0
@@ -251,8 +260,6 @@ enum Advisor {
             headline = "아직 기록이 부족합니다. 아래는 임시 결과입니다"
         } else if upgrade {
             headline = "다음 맥북은 RAM \(ram)GB" + (better ? ", 상위 칩" : "") + (fan ? ", 팬 있는 모델" : "") + (fan || better ? "을 권합니다" : "를 권합니다")
-        } else if notSpecs {
-            headline = "느려진 원인이 사양이 아닐 가능성이 큽니다"
         } else if fixes.isEmpty && ram > ramGB {
             headline = "지금도 쓸 만합니다. 새로 산다면 RAM \(ram)GB를 권합니다"
         } else if fixes.isEmpty {
@@ -268,6 +275,7 @@ enum Advisor {
                               ["저장 공간", "\(diskLabel(disk)) 이상"]],
                       verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,
                       hoursSeen: seen.map { $0 / 3600 }, totalCPU: perHour(tc), totalGPU: perHour(tg),
-                      totalMemMB: perHour(tm), apps: rows, marks: Array(markRows.prefix(30)))
+                      totalMemMB: perHour(tm), apps: rows, episodeCount: found.count,
+                      episodes: Array(found.suffix(30).reversed()))
     }
 }

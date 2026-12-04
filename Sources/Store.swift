@@ -42,7 +42,6 @@ final class Store {
           present INT, disk_used REAL, front TEXT);
         CREATE TABLE IF NOT EXISTS app(ts REAL, name TEXT, cpu REAL, gpu REAL, mem REAL);
         CREATE INDEX IF NOT EXISTS app_ts ON app(ts);
-        CREATE TABLE IF NOT EXISTS mark(ts REAL PRIMARY KEY);
         """)
     }
     deinit { sqlite3_close(db) }
@@ -103,16 +102,14 @@ final class Store {
             throw error
         }
     }
-    func insertMark(_ ts: Double) throws { try run("INSERT OR REPLACE INTO mark VALUES(?)", [ts]) }
-
     /// 90일이 지난 기록은 지운다.
     func prune(now: Double) throws {
         let cut = now - 90 * 86400
-        for t in ["sample", "app", "mark"] { try run("DELETE FROM \(t) WHERE ts < ?", [cut]) }
+        for t in ["sample", "app"] { try run("DELETE FROM \(t) WHERE ts < ?", [cut]) }
     }
 
     func wipe() throws {
-        for t in ["sample", "app", "mark"] { try run("DELETE FROM \(t)", []) }
+        for t in ["sample", "app"] { try run("DELETE FROM \(t)", []) }
         try exec("VACUUM")
         try exec("PRAGMA wal_checkpoint(TRUNCATE)")
     }
@@ -137,11 +134,6 @@ final class Store {
                                  cpu: sqlite3_column_double(s, 2), gpu: sqlite3_column_double(s, 3),
                                  memMB: sqlite3_column_double(s, 4)))
         }
-        return out
-    }
-    func marks() throws -> [Double] {
-        var out: [Double] = []
-        try query("SELECT ts FROM mark ORDER BY ts") { out.append(sqlite3_column_double($0, 0)) }
         return out
     }
 }
