@@ -23,6 +23,31 @@ func writeReport(_ store: Store, to url: URL) throws {
     try ReportPage.html(r, template: tpl, version: appVersion, links: links).write(to: url, atomically: true, encoding: .utf8)
 }
 
+func consentText() -> String {
+    L("""
+        새 맥북에 필요한 사양을 알아보기 위해 30초마다 기록합니다.
+
+        기록하는 것: 앱 이름, CPU·GPU·RAM 사용량, 발열 단계, 저장 공간 사용량
+        기록하지 않는 것: 창 제목, 방문한 사이트, 입력 내용, 파일 이름
+
+        기록은 이 맥북에만 저장되고 인터넷으로 보내지 않습니다. 메뉴 막대에서 언제든 멈추거나 지울 수 있습니다.
+        """, """
+        MacFit takes a snapshot every 30 seconds to work out what your next MacBook needs.
+
+        Recorded: app names, CPU, GPU and RAM use, heat level, storage used
+        Never recorded: window titles, websites, what you type, file names
+
+        Everything stays on this Mac and nothing is sent over the internet. You can pause or erase it anytime from the menu bar.
+        """)
+}
+
+/// 팝업 버튼의 동작을 클로저로 받는다.
+final class LangPick: NSObject {
+    let f: () -> Void
+    init(_ f: @escaping () -> Void) { self.f = f }
+    @objc func changed() { f() }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     private var item: NSStatusItem!
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -99,29 +124,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         if UserDefaults.standard.bool(forKey: "consented") { return true }
         let a = NSAlert()
         a.messageText = L("맥북 사용량을 기록할까요?", "Record how you use this Mac?")
-        a.informativeText = L("""
-        새 맥북에 필요한 사양을 알아보기 위해 30초마다 기록합니다.
-
-        기록하는 것: 앱 이름, CPU·GPU·RAM 사용량, 발열 단계, 저장 공간 사용량
-        기록하지 않는 것: 창 제목, 방문한 사이트, 입력 내용, 파일 이름
-
-        기록은 이 맥북에만 저장되고 인터넷으로 보내지 않습니다. 메뉴 막대에서 언제든 멈추거나 지울 수 있습니다.
-        """, """
-        MacFit takes a snapshot every 30 seconds to work out what your next MacBook needs.
-
-        Recorded: app names, CPU, GPU and RAM use, heat level, storage used
-        Never recorded: window titles, websites, what you type, file names
-
-        Everything stays on this Mac and nothing is sent over the internet. You can pause or erase it anytime from the menu bar.
-        """)
+        a.informativeText = consentText()
         a.addButton(withTitle: L("기록 시작", "Start Recording"))
         a.addButton(withTitle: L("취소", "Cancel"))
         let box = NSButton(checkboxWithTitle: L("맥을 켤 때 자동으로 실행", "Open automatically when the Mac starts"), target: nil, action: nil)
         box.state = .on; box.sizeToFit()
-        a.accessoryView = box
+        // 언어는 처음부터 고를 수 있게 한다. 바꾸면 창 글자도 바로 바뀐다.
+        let lang = NSPopUpButton(frame: .zero, pullsDown: false)
+        lang.addItems(withTitles: ["English", "한국어"])
+        lang.selectItem(at: isKorean ? 1 : 0)
+        let langLabel = NSTextField(labelWithString: "Language / 언어")
+        let row = NSStackView(views: [langLabel, lang]); row.spacing = 8
+        let stack = NSStackView(views: [row, box]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        stack.frame = NSRect(x: 0, y: 0, width: 320, height: 56)
+        a.accessoryView = stack
+        let texts = { [weak a] in
+            guard let a else { return }
+            a.messageText = L("맥북 사용량을 기록할까요?", "Record how you use this Mac?")
+            a.informativeText = consentText()
+            a.buttons[0].title = L("기록 시작", "Start Recording"); a.buttons[1].title = L("취소", "Cancel")
+            box.title = L("맥을 켤 때 자동으로 실행", "Open automatically when the Mac starts")
+            a.layout()
+        }
+        let pick = LangPick { setLanguage(korean: lang.indexOfSelectedItem == 1); texts() }
+        lang.target = pick; lang.action = #selector(LangPick.changed)
+        objc_setAssociatedObject(lang, "pick", pick, .OBJC_ASSOCIATION_RETAIN)
         NSApp.activate(ignoringOtherApps: true)
         guard a.runModal() == .alertFirstButtonReturn else { return false }
         UserDefaults.standard.set(true, forKey: "consented")
+        setLanguage(korean: isKorean)    // 고른 언어를 저장한다
         if box.state == .on { setLogin(true) }
         return true
     }
@@ -153,7 +184,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         m.addItem(.separator())
         m.addItem(NSMenuItem(title: L("버전", "Version") + " \(appVersion)", action: nil, keyEquivalent: ""))
         _ = add(L("종료", "Quit"), #selector(quit))
+        m.addItem(.separator())
+        let langItem = NSMenuItem(title: "Language / 언어", action: nil, keyEquivalent: ""), lm = NSMenu()
+        for (t, ko) in [("English", false), ("한국어", true)] {
+            let i = NSMenuItem(title: t, action: #selector(pickLanguage(_:)), keyEquivalent: "")
+            i.target = self; i.tag = ko ? 1 : 0; i.state = isKorean == ko ? .on : .off; lm.addItem(i)
+        }
+        langItem.submenu = lm; m.addItem(langItem)
         item.menu = m
+    }
+    @objc private func pickLanguage(_ i: NSMenuItem) {
+        setLanguage(korean: i.tag == 1)
+        NSStatusBar.system.removeStatusItem(item)
+        buildMenu()       // 메뉴 글자를 새 언어로 다시 만든다. 리포트는 다음에 열 때 바뀐다.
     }
     private func refreshIcon() {
         guard let b = item.button else { return }
