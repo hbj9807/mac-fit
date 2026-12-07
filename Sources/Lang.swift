@@ -1,9 +1,11 @@
 import Foundation
 
-/// 화면 언어. 맥의 첫 번째 선호 언어가 한국어면 한국어, 아니면 영어. MACFIT_LANG=ko|en으로 바꿀 수 있다.
+/// 화면 언어. 첫 번째 선호 언어가 한국어이거나 지역이 한국이면 한국어, 아니면 영어.
+/// 영어로 쓰지만 지역이 한국인 맥(en-KR)도 한국어로 본다. MACFIT_LANG=ko|en으로 바꿀 수 있다.
 var isKorean: Bool = {
     if let v = ProcessInfo.processInfo.environment["MACFIT_LANG"] { return v == "ko" }
-    return (Locale.preferredLanguages.first ?? "ko").hasPrefix("ko")
+    let first = Locale.preferredLanguages.first ?? "ko"
+    return first.hasPrefix("ko") || first.hasSuffix("-KR") || Locale.current.region?.identifier == "KR"
 }()
 
 func L(_ ko: String, _ en: String) -> String { isKorean ? ko : en }
