@@ -38,7 +38,7 @@ struct Gen {
     }
     func report() -> Report {
         let (s, a) = make()
-        return Advisor.report(samples: s, apps: a, machine: "가상 데이터 · Apple M4 · RAM 16GB",
+        return Advisor.report(samples: s, apps: a, machine: L("예시 데이터", "Sample data") + " · Apple M4 · RAM 16GB",
                               ramGB: 16, cores: 10, diskGB: 494)!
     }
 }
@@ -240,7 +240,7 @@ if CommandLine.arguments.count > 1 {
     let demo = Data(#"{"donate":{"url":"https://example.com/donate","label":"커피 한 잔으로 응원하기","labelEn":"Buy me a coffee"},"shop":{"air":{"13인치":"https://example.com/air13","15인치":"https://example.com/air15"},"pro":{"14인치":"https://example.com/pro14","16인치":"https://example.com/pro16"},"button":"쿠팡에서 보기","disclosure":"이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."}}"#.utf8)
     for (ko, name) in [(true, "sample.html"), (false, "sample_en.html")] {
         isKorean = ko
-        try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06, diskPerDay: 0.4).report(), template: tpl, links: demo)
+        try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06, diskPerDay: 0.4).report(), template: tpl, version: "1.9", links: demo)
             .write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
     }
 }

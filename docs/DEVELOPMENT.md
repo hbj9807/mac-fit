@@ -1,0 +1,32 @@
+# 관리 메모
+
+앱을 고치고 배포하는 사람을 위한 메모입니다. 사용 안내는 [README.ko.md](../README.ko.md)를 보세요.
+
+## 후원과 구매 링크
+
+`Resources/links.json`에 주소를 넣으면 리포트에 나온다. 비워 둔 항목은 보이지 않는다. https 주소만 쓴다.
+
+- `donate.url`: 리포트 맨 아래와 바닥글의 후원 버튼. 글자는 `label`(한국어), `labelEn`(영어)
+- `shop.air`, `shop.pro`, `shop.proChip`: 추천 결과가 팬 없는 Air, 팬 있는 Pro, 상위 칩 Pro일 때 보여 줄 화면 크기별 구매 링크. `proChip`을 비우면 `pro`를 쓴다. 쿠팡은 국내용이라 영어 화면에서는 나오지 않는다.
+- `shop.disclosure`는 쿠팡 파트너스 고지 문구라 지우면 안 된다.
+
+## 언어
+
+기본은 영어. 처음 동의 창과 메뉴의 Language / 언어에서 고르고, 앱 설정 `lang`에 저장한다. 시험할 때는 `MACFIT_LANG=en` 또는 `ko`로 바꿀 수 있다. 기록 속 묶음 이름(macOS 시스템 등)은 한국어로 저장하고 화면에서만 번역한다.
+
+## 시험
+
+- 앱 화면은 반드시 `open`으로 실행한다. 터미널에서 실행 파일을 직접 켜면 macOS가 메뉴 막대 아이콘을 그 터미널 앱의 것으로 묶고, 터미널 앱이 메뉴 막대에서 차단돼 있으면 MacFit 아이콘도 숨는다.
+- `./build.sh test build`는 `build/sample.html`(한국어)과 `build/sample_en.html`(영어)을 만든다.
+- README 그림은 예시 리포트를 Chrome 헤드리스로 찍은 것이다(`--window-size=900,915 --force-device-scale-factor=2`, 밝은 화면).
+
+## 배포
+
+1. `Info.plist`의 `CFBundleShortVersionString`을 올린다. 고칠 때마다 올린다.
+2. `./build.sh test`가 모두 통과하는지 보고 `./build.sh`로 `build/MacFit.zip`을 만든다.
+3. 커밋하고 push한다.
+4. `gh release create vX.Y --title "MacFit X.Y" --notes-file 노트.md` 뒤에 `gh release upload vX.Y build/MacFit.zip`. 만들 때 파일을 같이 넣으면 실패한 적이 있다.
+
+## 상태와 버전 확인
+
+켜져 있을 때 응용 프로그램 폴더에서 MacFit을 다시 열면 기록 상태와 버전이 나오는 창이 뜬다. 메뉴 막대에 아이콘이 없으면 시스템 설정 > 메뉴 막대에서 MacFit을 켠다.
