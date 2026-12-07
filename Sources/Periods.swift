@@ -57,12 +57,12 @@ enum Periods {
     static func views(hourly: [Int: Tally], daily: [Double: Tally], calendar base: Calendar) -> [PeriodView] {
         var cal = base
         cal.firstWeekday = 2; cal.minimumDaysInFirstWeek = 4   // 월요일에 시작하는 주
-        var out = [view("hour", "시간대", (0..<24).map { ("\($0)시", "\($0)시", hourly[$0]) })]
+        var out = [view("hour", L("시간대", "Hour"), (0..<24).map { (L("\($0)시", "\($0)"), L("\($0)시", "\($0):00"), hourly[$0]) })]
         guard let last = daily.keys.max(), let first = daily.keys.min() else { return out }
 
         // (단위, 최소 칸, 최대 칸). 기록이 적어도 최소 칸은 비워서 보여 준다.
         let units: [(String, String, Calendar.Component, Int, Int)] =
-            [("day", "일", .day, 7, 31), ("week", "주", .weekOfYear, 4, 26), ("month", "월", .month, 3, 12)]
+            [("day", L("일", "Day"), .day, 7, 31), ("week", L("주", "Week"), .weekOfYear, 4, 26), ("month", L("월", "Month"), .month, 3, 12)]
         for (key, title, unit, lo, hi) in units {
             func start(_ d: Date) -> Date { cal.dateInterval(of: unit, for: d)!.start }
             var merged: [Date: Tally] = [:]
@@ -74,11 +74,13 @@ enum Periods {
                 let c = cal.dateComponents([.year, .month, .day, .weekday], from: d)
                 let md = "\(c.month!)/\(c.day!)"
                 switch unit {
-                case .day: cols.append((md, "\(md) (\(["일", "월", "화", "수", "목", "금", "토"][c.weekday! - 1]))", merged[d]))
+                case .day: cols.append((md, "\(md) (\((isKorean ? ["일", "월", "화", "수", "목", "금", "토"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])[c.weekday! - 1]))", merged[d]))
                 case .weekOfYear:
                     let e = cal.dateComponents([.month, .day], from: cal.date(byAdding: .day, value: 6, to: d)!)
                     cols.append((md, "\(md)~\(e.month!)/\(e.day!)", merged[d]))
-                default: cols.append(("\(c.month!)월", "\(c.year!)년 \(c.month!)월", merged[d]))
+                default:
+                    let en = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][c.month! - 1]
+                    cols.append((L("\(c.month!)월", en), L("\(c.year!)년 \(c.month!)월", "\(en) \(c.year!)"), merged[d]))
                 }
                 d = start(cal.date(byAdding: unit, value: -1, to: d)!)
             }

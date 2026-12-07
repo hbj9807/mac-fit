@@ -10,6 +10,7 @@ enum ReportPage {
         return template.replacingOccurrences(of: "{{VERSION}}", with: version)
             .replacingOccurrences(of: "/*DATA*/null", with: json)
             .replacingOccurrences(of: "/*LINKS*/null", with: safeLinks(links))
+            .replacingOccurrences(of: "/*LANG*/\"ko\"", with: isKorean ? "\"ko\"" : "\"en\"")
     }
     /// JSON으로 다시 써서 스크립트 안에 넣어도 안전하게 만든다.
     static func safeLinks(_ d: Data?) -> String {

@@ -25,7 +25,8 @@ details[open]>summary::after{transform:rotate(-135deg)}
 summary:focus-visible,#all:focus-visible{outline:2px solid var(--bar);outline-offset:2px;border-radius:8px}
 .qs{margin-top:8px}.qs details{border-bottom:1px solid var(--line)}.qs details:last-child{border-bottom:0}
 .qs summary{padding:12px 0}.q{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:center}
-.why{padding:0 0 16px 116px;font-size:14px}.why p+p{margin-top:4px}
+.why{padding:0 0 16px 116px;font-size:14px}
+.en .q{grid-template-columns:150px 1fr}.en .why{padding-left:162px}.why p+p{margin-top:4px}
 .dh{display:flex;justify-content:space-between;align-items:center;margin-top:36px}
 #all,.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;border-radius:8px;padding:5px 14px;cursor:pointer}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-top:10px}
@@ -62,19 +63,28 @@ ul{margin:10px 0 0;padding-left:20px}li+li{margin-top:6px}
 .lg{display:flex;align-items:center;gap:2px;margin-top:12px;font-size:12px;color:var(--ink2);flex-wrap:wrap}
 .lg span{width:22px;height:10px;border-radius:2px}.lg em{font-style:normal;margin:0 6px}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);padding:6px 10px;border-radius:6px;font-size:13px;display:none;z-index:9;white-space:nowrap}
-</style></head><body><main id="m"></main><noscript><p style="padding:24px">이 파일은 컴퓨터의 브라우저에서 열어 주세요. 휴대폰에서는 PDF로 받아야 보입니다.</p></noscript><footer>MacFit 버전 {{VERSION}}<span id="fd"></span></footer><div id="tip"></div>
+</style></head><body><main id="m"></main><noscript><p style="padding:24px">이 파일은 컴퓨터의 브라우저에서 열어 주세요. 휴대폰에서는 PDF로 받아야 보입니다.<br>Open this file in a browser on a computer. On a phone, use the PDF.</p></noscript><footer>MacFit <span id="fv">버전</span> {{VERSION}}<span id="fd"></span></footer><div id="tip"></div>
 <script>
-const D=/*DATA*/null,LK=/*LINKS*/null||{};
+const D=/*DATA*/null,LK=/*LINKS*/null||{},EN=/*LANG*/"ko"==='en',T=(k,e)=>EN?e:k;
+document.documentElement.lang=EN?'en':'ko';if(EN)document.body.classList.add('en');document.title=T('맥북 사양 리포트','MacBook Spec Report');document.getElementById('fv').textContent=T('버전','version');
+// 기록 속 묶음 이름은 한국어라서 영어 화면에서만 바꿔 보여 준다.
+const AN={'macOS 시스템':'macOS system','화면 표시(WindowServer)':'Display (WindowServer)','Spotlight 색인':'Spotlight indexing'},an=n=>EN?AN[n]||n:n;
 const ok=u=>typeof u==='string'&&/^https:\/\//.test(u);
+const dl=()=>(EN?LK.donate.labelEn:LK.donate.label)||T('후원하기','Support');
 const link=(u,t,c)=>`<a class="${c}" href="${esc(u)}" target="_blank" rel="noopener sponsored">${esc(t)}</a>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const dt=(t,o)=>new Date(t*1000).toLocaleString('ko-KR',o), day={month:'long',day:'numeric'};
-const pc=v=>v>0&&v<.1?'0.1% 미만':v.toFixed(v<10?1:0)+'%', mem=v=>v>=1024?(v/1024).toFixed(1)+'GB':Math.round(v)+'MB';
+const dt=(t,o)=>new Date(t*1000).toLocaleString(EN?'en-US':'ko-KR',o), day={month:'long',day:'numeric'};
+const pc=v=>v>0&&v<.1?T('0.1% 미만','under 0.1%'):v.toFixed(v<10?1:0)+'%', mem=v=>v>=1024?(v/1024).toFixed(1)+'GB':Math.round(v)+'MB';
 const m=document.getElementById('m');
-if(ok(LK.donate?.url))document.getElementById('fd').innerHTML=' · '+link(LK.donate.url,LK.donate.label||'후원하기','');
-if(!D){m.innerHTML='<h1>아직 기록이 없습니다</h1><p>앱을 켜 두고 1분쯤 지난 뒤 다시 열어 주세요.</p>'}else{
-const LV={ok:['✓','괜찮음'],warn:['!','가끔 부족'],bad:['✕','자주 부족']};
-const HOW={ram:'macOS가 메모리 부족을 알리거나 저장 장치를 RAM 대신 바쁘게 쓴 시간을 셉니다. 사용 시간의 1%를 넘으면 가끔, 5%를 넘으면 자주 부족으로 봅니다.',
+if(ok(LK.donate?.url))document.getElementById('fd').innerHTML=' · '+link(LK.donate.url,dl(),'');
+if(!D){m.innerHTML=T('<h1>아직 기록이 없습니다</h1><p>앱을 켜 두고 1분쯤 지난 뒤 다시 열어 주세요.</p>','<h1>No records yet</h1><p>Leave the app running and open this again in about a minute.</p>')}else{
+const LV={ok:['✓',T('괜찮음','Fine')],warn:['!',T('가끔 부족','Sometimes short')],bad:['✕',T('자주 부족','Often short')]};
+const HOW=EN?{ram:'Counts the time macOS warned about memory pressure or used storage in place of RAM heavily. Over 1% of use counts as sometimes short, over 5% as often short.',
+cpu:'Counts the time all cores together were above 80%. Over 2% counts as sometimes short, over 8% as often short.',
+core:'Counts the time one task in the front app kept a single core above 85%. More cores do not help then. Over 3% counts as sometimes, over 10% as often.',
+gpu:'Counts the time the GPU was above 85%. Over 3% counts as sometimes short, over 10% as often short.',
+thermal:'Counts the heat levels macOS reports. Serious heat over 0.5%, or any heat over 10%, counts as sometimes; serious heat over 3% as often.',
+disk:'The most recent usage. Over 80% counts as sometimes short, over 90% as often short.'}:{ram:'macOS가 메모리 부족을 알리거나 저장 장치를 RAM 대신 바쁘게 쓴 시간을 셉니다. 사용 시간의 1%를 넘으면 가끔, 5%를 넘으면 자주 부족으로 봅니다.',
 cpu:'모든 코어를 합쳐 80% 넘게 쓴 시간을 셉니다. 2%를 넘으면 가끔, 8%를 넘으면 자주 부족으로 봅니다.',
 core:'앞에 띄운 앱의 작업 하나가 코어 하나를 85% 넘게 쓴 시간을 셉니다. 이때는 코어가 많아도 빨라지지 않습니다. 3%를 넘으면 가끔, 10%를 넘으면 자주로 봅니다.',
 gpu:'GPU를 85% 넘게 쓴 시간을 셉니다. 3%를 넘으면 가끔, 10%를 넘으면 자주 부족으로 봅니다.',
@@ -85,80 +95,80 @@ const H=D.views[0],tot=(a,k)=>a[k].reduce((s,v,i)=>s+v*H.columns[i].hours,0)/(D.
 const best=k=>H.apps.filter(a=>!sys(a.name)).map(a=>[a.name,tot(a,k)]).sort((x,y)=>y[1]-x[1])[0];
 const longest=D.apps.filter(a=>!sys(a.name)&&a.frontHours>0).sort((x,y)=>y.frontHours-x.frontHours)[0];
 const gbs=g=>g>=1000?g/1000+'TB':g+'GB';
-const hr=h=>h<1?Math.max(1,Math.round(h*60))+'분':h.toFixed(1)+'시간';
+const hr=h=>h<1?Math.max(1,Math.round(h*60))+T('분',' min'):h.toFixed(1)+T('시간',' hours');
 const bR=best('memMB'),bC=best('cpu');
-const facts=[longest&&['가장 오래 쓴 앱',longest.name,hr(longest.frontHours)],bR&&bR[1]>0&&['RAM을 가장 많이 쓴 앱',bR[0],'평균 '+mem(bR[1])],bC&&bC[1]>0&&['CPU를 가장 많이 쓴 앱',bC[0],'평균 '+pc(bC[1])]].filter(Boolean);
+const facts=[longest&&[T('가장 오래 쓴 앱','Used the longest'),an(longest.name),hr(longest.frontHours)],bR&&bR[1]>0&&[T('RAM을 가장 많이 쓴 앱','Most RAM'),an(bR[0]),T('평균 ','Average ')+mem(bR[1])],bC&&bC[1]>0&&[T('CPU를 가장 많이 쓴 앱','Most CPU'),an(bC[0]),T('평균 ','Average ')+pc(bC[1])]].filter(Boolean);
 const busy=H.columns.filter(c=>c.hours>0).sort((a,b)=>b.cpu-a.cpu)[0];
 const top=[...D.demandBuckets].sort((a,b)=>b.share-a.share)[0];
 const fold=(id,t,hint,body)=>`<details class="card" id="${id}"><summary><span><b class="t">${t}</b><span class="sub">${hint}</span></span></summary><div class="in">${body}</div></details>`;
 const prog=Math.min(1,D.activeHours/D.needHours,D.activeDays/D.needDays);
 // 추천 사양에 맞는 구매 링크. links.json에 그 등급의 주소가 있을 때만 보인다.
-function shop(){const S=LK.shop||{},N=D.need,k=N.better?'proChip':N.fan?'pro':'air';if(!ok(S[k]))return'';
- const name={air:'MacBook Air',pro:'MacBook Pro',proChip:'MacBook Pro (Pro·Max 칩)'}[k];
- const same=D.headline==='지금 사양으로 충분합니다';
- return`<section class="shop"><h2>${same?'그래도 새로 산다면':'이 사양에 맞는 맥북 보기'}</h2><p><b>${name}</b>${N.newer?' · 최신 세대 칩':''} · RAM ${N.ramGB}GB · 저장 공간 ${gbs(N.diskGB)} 이상</p>${D.confident?'':'<p class="sub">기록이 부족해 임시 결과 기준입니다.</p>'}${link(S[k],S.button||'보러 가기','go')}<p class="sub">${esc(S.disclosure||'')}</p></section>`}
+function shop(){if(EN)return'';const S=LK.shop||{},N=D.need,k=N.better?'proChip':N.fan?'pro':'air';if(!ok(S[k]))return'';
+ const name={air:'MacBook Air',pro:'MacBook Pro',proChip:T('MacBook Pro (Pro·Max 칩)','MacBook Pro (Pro or Max chip)')}[k];
+ const same=D.enough;
+ return`<section class="shop"><h2>${same?T('그래도 새로 산다면','If you buy new anyway'):T('이 사양에 맞는 맥북 보기','See MacBooks that fit')}</h2><p><b>${name}</b>${N.newer?T(' · 최신 세대 칩',' · newer-generation chip'):''} · RAM ${N.ramGB}GB · ${T('저장 공간 '+gbs(N.diskGB)+' 이상',gbs(N.diskGB)+'+ storage')}</p>${D.confident?'':`<p class="sub">${T('기록이 부족해 임시 결과 기준입니다.','Based on provisional results.')}</p>`}${link(S[k],S.button||T('보러 가기','Take a look'),'go')}<p class="sub">${esc(S.disclosure||'')}</p></section>`}
 m.innerHTML=`
 <p class="sub">${esc(D.machine)}</p><h1>${esc(D.headline)}</h1>
-<p class="sub">${dt(D.from,day)}부터 ${dt(D.to,day)}까지 실제로 쓴 ${hr(D.activeHours)}을 살펴봤습니다.</p>
-${D.confident?'':`<div class="pg" role="img" aria-label="기록 ${Math.round(prog*100)}%"><span style="width:${Math.max(2,prog*100)}%"></span></div><p class="sub">믿을 만한 결과가 나오려면 ${D.needDays}일, ${D.needHours}시간 이상 필요합니다. 지금은 ${D.activeDays}일, ${hr(D.activeHours)}입니다. 앱만 켜 두면 됩니다.</p>`}
-<section><h2>${D.confident?'새 맥북은 이렇게 고르세요':'새 맥북은 이렇게 고르세요 (임시)'}</h2><div class="specs">${D.specs.map(s=>`<div><span class="sub">${esc(s.label)}</span><b>${esc(s.value)}</b><span class="sub">${esc(s.why)}<br>${esc(s.now)}</span></div>`).join('')}</div></section>
-<section><h2>지금 맥북은 어떤가요</h2><p class="sub">누르면 판단한 근거가 나옵니다.</p><div class="qs">${D.verdicts.map(v=>`<details><summary><span class="q"><span class="lv ${v.level}"><i>${LV[v.level][0]}</i>${LV[v.level][1]}</span><span><b>${esc(v.question)}</b><br>${esc(v.plain)}</span></span></summary><div class="why"><p><b>${esc(v.title)}</b> ${esc(v.evidence)}</p><p>${esc(v.advice)}.</p><p class="sub">${HOW[v.key]}</p></div></details>`).join('')}</div></section>
+<p class="sub">${T(`${dt(D.from,day)}부터 ${dt(D.to,day)}까지 실제로 쓴 ${hr(D.activeHours)}을 살펴봤습니다.`,`Based on ${hr(D.activeHours)} of actual use from ${dt(D.from,day)} to ${dt(D.to,day)}.`)}</p>
+${D.confident?'':`<div class="pg" role="img" aria-label="${T('기록','Recorded')} ${Math.round(prog*100)}%"><span style="width:${Math.max(2,prog*100)}%"></span></div><p class="sub">${T(`믿을 만한 결과가 나오려면 ${D.needDays}일, ${D.needHours}시간 이상 필요합니다. 지금은 ${D.activeDays}일, ${hr(D.activeHours)}입니다. 앱만 켜 두면 됩니다.`,`Reliable results need at least ${D.needDays} days and ${D.needHours} hours. So far: ${D.activeDays} days, ${hr(D.activeHours)}. Just keep the app running.`)}</p>`}
+<section><h2>${T('새 맥북은 이렇게 고르세요','What your next MacBook needs')}${D.confident?'':T(' (임시)',' (provisional)')}</h2><div class="specs">${D.specs.map(s=>`<div><span class="sub">${esc(s.label)}</span><b>${esc(s.value)}</b><span class="sub">${esc(s.why)}<br>${esc(s.now)}</span></div>`).join('')}</div></section>
+<section><h2>${T('지금 맥북은 어떤가요','How is your Mac doing')}</h2><p class="sub">${T('누르면 판단한 근거가 나옵니다.','Click a row to see why.')}</p><div class="qs">${D.verdicts.map(v=>`<details><summary><span class="q"><span class="lv ${v.level}"><i>${LV[v.level][0]}</i>${LV[v.level][1]}</span><span><b>${esc(v.question)}</b><br>${esc(v.plain)}</span></span></summary><div class="why"><p><b>${esc(v.title)}</b> ${esc(v.evidence)}</p><p>${esc(v.advice)}.</p><p class="sub">${HOW[v.key]}</p></div></details>`).join('')}</div></section>
 ${shop()}
-${D.fixes.length?`<section><h2>사기 전에 해볼 것</h2><ul>${D.fixes.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></section>`:''}
-${facts.length?`<section><h2>눈에 띄는 앱</h2><div class="specs">${facts.map(f=>`<div><span class="sub">${f[0]}</span><b class="ap">${esc(f[1])}</b><span class="sub">${f[2]}</span></div>`).join('')}</div></section>`:''}
-<div class="dh"><h2>자세히 보기</h2><button id="all"></button></div>
-${fold('d-buy','구매 후보 비교','<span id="bh"></span>',`<p class="sub">보고 있는 맥북의 사양을 넣으면 이 사용 습관에 맞는지 알려 줍니다. 처음 들어 있는 것은 사양 예시이며, 실제 판매 여부와 가격은 확인해 주세요.${D.confident?'':' 기록이 부족해 아직 임시 판정입니다.'}</p><div class="scroll"><table class="buy"><thead><tr><th>이름<th>RAM<th>칩${D.need.newer?'<th>칩 세대':''}<th>팬<th>저장 공간<th>가격(만원)<th>판정<th></tr></thead><tbody id="bt"></tbody></table></div><button class="btn" id="badd">후보 추가</button><p id="bb"></p>`)}
-${fold('d-cmp','앱 정리 전후 비교','<span id="ch"></span>',`<p class="sub">탭을 줄이거나 앱을 정리한 날을 고르면, 그날부터 최대 7일과 그 전 최대 7일을 비교합니다. 하는 일이 달라져도 수치가 바뀔 수 있습니다.</p><p class="pick"><label for="cd">정리한 날</label> <select id="cd"></select></p><div id="cb"></div>`)}
-${fold('d-when','언제 어떤 앱이 많이 썼나',busy?`맥북이 가장 바쁜 시간은 ${busy.full}입니다. 시간대, 일, 주, 월로 볼 수 있습니다`:'',`<div class="head"><p class="sub" id="hs"></p><div class="ctl"><div class="seg" id="sp"></div><div class="seg" id="sm"></div></div></div><div class="scroll"><div class="hm" id="hm"></div></div><div class="lg" id="lg"></div><h3 id="pt"></h3><div class="scroll" id="ps"></div>`)}
-${fold('d-slow','느려졌을 만한 순간',D.episodeCount?`모두 ${D.episodeCount}번 있었습니다`:'아직 없습니다',`<p class="sub">RAM, CPU, 코어 하나, GPU 부족이나 심한 발열이 1분 가까이 이어진 때를 자동으로 찾습니다.${D.episodeCount>30?' 최근 30번만 보여 줍니다.':''}</p>${D.episodes.length?`<div class="scroll"><table><tr><th>시작<th class="n">지속<th>부족했던 것<th class="n">CPU<th class="n">GPU<th class="n">RAM 필요량<th>많이 쓰던 앱</tr>${D.episodes.map(k=>`<tr><td>${dt(k.ts,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}<td class="n">${Math.max(1,Math.round(k.minutes))}분<td><b>${esc(k.cause)}</b><td class="n">${pc(k.cpu)}<td class="n">${pc(k.gpu)}<td class="n">${k.demandGB.toFixed(1)}GB<td>${k.topApps.map(esc).join(', ')}</tr>`).join('')}</table></div>`:''}`)}
-${fold('d-ram','RAM이 얼마나 필요했나',`사용 시간의 ${pc(top.share*100)} 동안 ${top.label} 구간이었습니다`,`<p class="sub">압축과 스왑 없이 모두 RAM에 담았을 때의 크기입니다. 당장 안 쓰는 데이터도 포함되어 실제 필요량보다 크게 나옵니다.</p><div class="bk">${D.demandBuckets.map(b=>`<span>${b.label}</span><div><span style="width:${b.share*100}%"></span></div><span class="n">${pc(b.share*100)}</span>`).join('')}</div>`)}
-${fold('d-apps','앱별 사용량',`${D.apps.length}개 앱의 RAM, CPU, GPU 평균과 최대`,`<p class="sub">CPU는 모든 코어를 합쳐 100%입니다. 최대는 상위 1% 지점입니다. 앱이 켜져 있던 시간만 평균을 내므로 다른 그림과 다를 수 있습니다.</p><div class="scroll"><table><tr><th>앱<th class="n">앞에 띄운 시간<th class="n">RAM 평균<th class="n">RAM 최대<th class="n">CPU 평균<th class="n">CPU 최대<th class="n">GPU 평균<th class="n">GPU 최대</tr>${D.apps.map(a=>`<tr><td>${esc(a.name)}<td class="n">${a.frontHours.toFixed(1)}시간<td class="n">${mem(a.memAvgMB)}<td class="n">${mem(a.memPeakMB)}<td class="n">${pc(a.cpuAvg)}<td class="n">${pc(a.cpuPeak)}<td class="n">${pc(a.gpuAvg)}<td class="n">${pc(a.gpuPeak)}</tr>`).join('')}</table></div>`)}
-${fold('d-words','용어 설명','RAM, CPU, GPU가 무엇인지',`<dl><dt>RAM</dt><dd>책상 넓이입니다. 넓을수록 앱과 탭을 많이 펼쳐 놓아도 느려지지 않습니다. 맥북은 산 뒤에 늘릴 수 없습니다.</dd><dt>CPU</dt><dd>일하는 사람의 손입니다. 파일 변환이나 계산처럼 힘든 작업의 속도를 정합니다.</dd><dt>코어</dt><dd>CPU 안에서 일하는 사람 한 명입니다. 여러 명이 나눠 할 수 없는 일은 사람이 많아도 빨라지지 않고, 한 명이 빨라야 합니다.</dd><dt>GPU</dt><dd>그림 그리는 손입니다. 영상 편집, 게임, 큰 모니터를 쓸 때 일합니다.</dd><dt>발열</dt><dd>맥북은 뜨거워지면 스스로 속도를 낮춥니다. Air에는 팬이 없어 오래 힘든 작업을 하면 더 그렇습니다.</dd><dt>저장 공간</dt><dd>서랍입니다. 사진, 앱, 파일이 들어갑니다. 외장 저장 장치로 늘릴 수 있습니다.</dd><dt>스왑</dt><dd>RAM이 모자랄 때 저장 공간을 잠시 빌려 쓰는 것입니다. RAM보다 훨씬 느립니다.</dd></dl>`)}
-${ok(LK.donate?.url)?`<section class="thanks"><p>MacFit은 무료입니다. 리포트가 도움이 됐다면 응원해 주세요.</p>${link(LK.donate.url,LK.donate.label||'후원하기','go')}</section>`:''}`;
+${D.fixes.length?`<section><h2>${T('사기 전에 해볼 것','Try before you buy')}</h2><ul>${D.fixes.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></section>`:''}
+${facts.length?`<section><h2>${T('눈에 띄는 앱','Apps that stand out')}</h2><div class="specs">${facts.map(f=>`<div><span class="sub">${f[0]}</span><b class="ap">${esc(f[1])}</b><span class="sub">${f[2]}</span></div>`).join('')}</div></section>`:''}
+<div class="dh"><h2>${T('자세히 보기','Details')}</h2><button id="all"></button></div>
+${fold('d-buy',T('구매 후보 비교','Compare models'),'<span id="bh"></span>',`<p class="sub">${T('보고 있는 맥북의 사양을 넣으면 이 사용 습관에 맞는지 알려 줍니다. 처음 들어 있는 것은 사양 예시이며, 실제 판매 여부와 가격은 확인해 주세요.','Enter the specs of MacBooks you are considering to see if they fit how you use your Mac. The rows are examples; check real availability and prices.')}${D.confident?'':T(' 기록이 부족해 아직 임시 판정입니다.',' Results are provisional.')}</p><div class="scroll"><table class="buy"><thead><tr><th>${T('이름','Name')}<th>RAM<th>${T('칩','Chip')}${D.need.newer?`<th>${T('칩 세대','Generation')}`:''}<th>${T('팬','Fan')}<th>${T('저장 공간','Storage')}<th>${T('가격(만원)','Price')}<th>${T('판정','Verdict')}<th></tr></thead><tbody id="bt"></tbody></table></div><button class="btn" id="badd">${T('후보 추가','Add model')}</button><p id="bb"></p>`)}
+${fold('d-cmp',T('앱 정리 전후 비교','Before and after a cleanup'),'<span id="ch"></span>',`<p class="sub">${T('탭을 줄이거나 앱을 정리한 날을 고르면, 그날부터 최대 7일과 그 전 최대 7일을 비교합니다. 하는 일이 달라져도 수치가 바뀔 수 있습니다.','Pick the day you closed tabs or cleaned up apps to compare up to 7 days after it with up to 7 days before. Numbers also change when your work changes.')}</p><p class="pick"><label for="cd">${T('정리한 날','Cleanup day')}</label> <select id="cd"></select></p><div id="cb"></div>`)}
+${fold('d-when',T('언제 어떤 앱이 많이 썼나','Which apps used the most, and when'),busy?T(`맥북이 가장 바쁜 시간은 ${busy.full}입니다. 시간대, 일, 주, 월로 볼 수 있습니다`,`Your Mac is busiest around ${busy.full}. View by hour, day, week or month`):'',`<div class="head"><p class="sub" id="hs"></p><div class="ctl"><div class="seg" id="sp"></div><div class="seg" id="sm"></div></div></div><div class="scroll"><div class="hm" id="hm"></div></div><div class="lg" id="lg"></div><h3 id="pt"></h3><div class="scroll" id="ps"></div>`)}
+${fold('d-slow',T('느려졌을 만한 순간','Moments it likely slowed down'),D.episodeCount?T(`모두 ${D.episodeCount}번 있었습니다`,`${D.episodeCount} in total`):T('아직 없습니다','None yet'),`<p class="sub">${T('RAM, CPU, 코어 하나, GPU 부족이나 심한 발열이 1분 가까이 이어진 때를 자동으로 찾습니다.','Times when RAM, CPU, a single core or the GPU ran short, or serious heat, lasted about a minute or more.')}${D.episodeCount>30?T(' 최근 30번만 보여 줍니다.',' Showing the latest 30.'):''}</p>${D.episodes.length?`<div class="scroll"><table><tr><th>${T('시작','Start')}<th class="n">${T('지속','Length')}<th>${T('부족했던 것','Short on')}<th class="n">CPU<th class="n">GPU<th class="n">${T('RAM 필요량','RAM demand')}<th>${T('많이 쓰던 앱','Busiest apps')}</tr>${D.episodes.map(k=>`<tr><td>${dt(k.ts,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}<td class="n">${Math.max(1,Math.round(k.minutes))}${T('분',' min')}<td><b>${esc(k.cause)}</b><td class="n">${pc(k.cpu)}<td class="n">${pc(k.gpu)}<td class="n">${k.demandGB.toFixed(1)}GB<td>${k.topApps.map(x=>esc(an(x))).join(', ')}</tr>`).join('')}</table></div>`:''}`)}
+${fold('d-ram',T('RAM이 얼마나 필요했나','How much RAM it needed'),T(`사용 시간의 ${pc(top.share*100)} 동안 ${top.label} 구간이었습니다`,`${top.label} for ${pc(top.share*100)} of the time`),`<p class="sub">${T('압축과 스왑 없이 모두 RAM에 담았을 때의 크기입니다. 당장 안 쓰는 데이터도 포함되어 실제 필요량보다 크게 나옵니다.','The size if everything sat in RAM without compression or swap. It includes idle data, so it runs higher than what you really need.')}</p><div class="bk">${D.demandBuckets.map(b=>`<span>${b.label}</span><div><span style="width:${b.share*100}%"></span></div><span class="n">${pc(b.share*100)}</span>`).join('')}</div>`)}
+${fold('d-apps',T('앱별 사용량','Usage by app'),T(`${D.apps.length}개 앱의 RAM, CPU, GPU 평균과 최대`,`Average and peak RAM, CPU and GPU for ${D.apps.length} apps`),`<p class="sub">${T('CPU는 모든 코어를 합쳐 100%입니다. 최대는 상위 1% 지점입니다. 앱이 켜져 있던 시간만 평균을 내므로 다른 그림과 다를 수 있습니다.','CPU is 100% for all cores together. Peak is the 99th percentile. Averages only count time the app was open, so they can differ from other charts.')}</p><div class="scroll"><table><tr><th>${T('앱','App')}<th class="n">${T('앞에 띄운 시간','In front')}<th class="n">${T('RAM 평균','RAM avg')}<th class="n">${T('RAM 최대','RAM peak')}<th class="n">${T('CPU 평균','CPU avg')}<th class="n">${T('CPU 최대','CPU peak')}<th class="n">${T('GPU 평균','GPU avg')}<th class="n">${T('GPU 최대','GPU peak')}</tr>${D.apps.map(a=>`<tr><td>${esc(an(a.name))}<td class="n">${a.frontHours.toFixed(1)}${T('시간',' h')}<td class="n">${mem(a.memAvgMB)}<td class="n">${mem(a.memPeakMB)}<td class="n">${pc(a.cpuAvg)}<td class="n">${pc(a.cpuPeak)}<td class="n">${pc(a.gpuAvg)}<td class="n">${pc(a.gpuPeak)}</tr>`).join('')}</table></div>`)}
+${fold('d-words',T('용어 설명','Glossary'),T('RAM, CPU, GPU가 무엇인지','What RAM, CPU and GPU mean'),EN?`<dl><dt>RAM</dt><dd>Your desk. The bigger it is, the more apps and tabs you can spread out without slowing down. You can't add more to a MacBook after buying it.</dd><dt>CPU</dt><dd>The hands doing the work. It sets the speed of heavy jobs like converting files or calculations.</dd><dt>Core</dt><dd>One worker inside the CPU. Work that can't be shared doesn't get faster with more workers; one worker has to be faster.</dd><dt>GPU</dt><dd>The hands that draw. It works when you edit video, play games or use a large display.</dd><dt>Heat</dt><dd>A MacBook slows itself down when it gets hot. The Air has no fan, so long heavy work makes this worse.</dd><dt>Storage</dt><dd>Your drawers, holding photos, apps and files. You can add more with an external drive.</dd><dt>Swap</dt><dd>Borrowing storage when RAM runs out. It's much slower than RAM.</dd></dl>`:`<dl><dt>RAM</dt><dd>책상 넓이입니다. 넓을수록 앱과 탭을 많이 펼쳐 놓아도 느려지지 않습니다. 맥북은 산 뒤에 늘릴 수 없습니다.</dd><dt>CPU</dt><dd>일하는 사람의 손입니다. 파일 변환이나 계산처럼 힘든 작업의 속도를 정합니다.</dd><dt>코어</dt><dd>CPU 안에서 일하는 사람 한 명입니다. 여러 명이 나눠 할 수 없는 일은 사람이 많아도 빨라지지 않고, 한 명이 빨라야 합니다.</dd><dt>GPU</dt><dd>그림 그리는 손입니다. 영상 편집, 게임, 큰 모니터를 쓸 때 일합니다.</dd><dt>발열</dt><dd>맥북은 뜨거워지면 스스로 속도를 낮춥니다. Air에는 팬이 없어 오래 힘든 작업을 하면 더 그렇습니다.</dd><dt>저장 공간</dt><dd>서랍입니다. 사진, 앱, 파일이 들어갑니다. 외장 저장 장치로 늘릴 수 있습니다.</dd><dt>스왑</dt><dd>RAM이 모자랄 때 저장 공간을 잠시 빌려 쓰는 것입니다. RAM보다 훨씬 느립니다.</dd></dl>`)}
+${ok(LK.donate?.url)?`<section class="thanks"><p>${T('MacFit은 무료입니다. 리포트가 도움이 됐다면 응원해 주세요.','MacFit is free. If this report helped, you can support it.')}</p>${link(LK.donate.url,dl(),'go')}</section>`:''}`;
 // 구매 후보 판정. 기준은 앱이 계산한 D.need 하나뿐이다.
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 function judge(c,N){const no=[],low=[],over=[];
- if(c.ram<N.minRamGB)no.push(`RAM ${N.minRamGB}GB 이상 필요`);else if(c.ram<N.ramGB)low.push(`RAM ${N.ramGB}GB면 더 여유로움`);else if(c.ram>=N.ramGB*2)over.push('RAM이 필요보다 많음');
- if(N.better&&!c.pro)no.push('상위 칩 필요');else if(!N.better&&c.pro)over.push('상위 칩까지는 필요 없음');
- if(N.newer&&!c.gen)no.push('더 최신 세대 칩 필요');
- if(N.fan&&!c.fan)no.push('팬 있는 모델 필요');
- if(c.disk<N.usedGB*1.1)no.push('지금 파일도 다 못 담음');else if(c.disk<N.diskGB)low.push(`저장 공간 ${gbs(N.diskGB)}면 더 여유로움`);else if(c.disk>=N.diskGB*4)over.push('저장 공간이 필요보다 많음');
- const[lv,t]=no.length?['bad','부족']:low.length?['warn','빠듯함']:over.length?['more','과함']:['ok','딱 맞음'];
- return{lv,t,why:[...no,...low,...over].join(', ')||'필요한 사양을 모두 갖춤'}}
+ if(c.ram<N.minRamGB)no.push(T(`RAM ${N.minRamGB}GB 이상 필요`,`Needs ${N.minRamGB}GB+ RAM`));else if(c.ram<N.ramGB)low.push(T(`RAM ${N.ramGB}GB면 더 여유로움`,`${N.ramGB}GB RAM gives more room`));else if(c.ram>=N.ramGB*2)over.push(T('RAM이 필요보다 많음','More RAM than needed'));
+ if(N.better&&!c.pro)no.push(T('상위 칩 필요','Needs a higher-tier chip'));else if(!N.better&&c.pro)over.push(T('상위 칩까지는 필요 없음','A higher-tier chip is not needed'));
+ if(N.newer&&!c.gen)no.push(T('더 최신 세대 칩 필요','Needs a newer-generation chip'));
+ if(N.fan&&!c.fan)no.push(T('팬 있는 모델 필요','Needs a model with a fan'));
+ if(c.disk<N.usedGB*1.1)no.push(T('지금 파일도 다 못 담음','Can\'t hold your current files'));else if(c.disk<N.diskGB)low.push(T(`저장 공간 ${gbs(N.diskGB)}면 더 여유로움`,`${gbs(N.diskGB)} storage gives more room`));else if(c.disk>=N.diskGB*4)over.push(T('저장 공간이 필요보다 많음','More storage than needed'));
+ const[lv,t]=no.length?['bad',T('부족','Short')]:low.length?['warn',T('빠듯함','Tight')]:over.length?['more',T('과함','More than needed')]:['ok',T('딱 맞음','Just right')];
+ return{lv,t,why:[...no,...low,...over].join(', ')||T('필요한 사양을 모두 갖춤','Has everything you need')}}
 const IC={bad:'✕',warn:'!',more:'＋',ok:'✓'};
-let B=load('macfit-buy',null)||[{name:'Air 기본',ram:16,pro:false,fan:false,disk:512},{name:'Air RAM 추가',ram:24,pro:false,fan:false,disk:512},{name:'Air 고급',ram:32,pro:false,fan:false,disk:1000},{name:'Pro 기본 칩',ram:24,pro:false,fan:true,disk:1000},{name:'Pro 상위 칩',ram:48,pro:true,fan:true,disk:1000}];
+let B=load('macfit-buy',null)||[{name:T('Air 기본','Air base'),ram:16,pro:false,fan:false,disk:512},{name:T('Air RAM 추가','Air more RAM'),ram:24,pro:false,fan:false,disk:512},{name:T('Air 고급','Air high-end'),ram:32,pro:false,fan:false,disk:1000},{name:T('Pro 기본 칩','Pro base chip'),ram:24,pro:false,fan:true,disk:1000},{name:T('Pro 상위 칩','Pro higher chip'),ram:48,pro:true,fan:true,disk:1000}];
 function buyResult(){const J=B.map(c=>judge(c,D.need)),fit=J.filter(j=>j.lv==='ok').length;
  J.forEach((j,i)=>document.getElementById('bj'+i).innerHTML=`<span class="lv ${j.lv}"><i>${IC[j.lv]}</i><b>${j.t}</b></span><br><span class="sub">${j.why}</span>`);
- document.getElementById('bh').textContent=B.length?`후보 ${B.length}개 중 ${fit}개가 딱 맞습니다`:'후보를 넣어 보세요';
+ document.getElementById('bh').textContent=B.length?T(`후보 ${B.length}개 중 ${fit}개가 딱 맞습니다`,`${fit} of ${B.length} models are just right`):T('후보를 넣어 보세요','Add some models');
  const p=B.filter((c,i)=>c.price>0&&(J[i].lv==='ok'||J[i].lv==='more')).sort((a,b)=>a.price-b.price)[0];
- document.getElementById('bb').innerHTML=p?`가격을 넣은 후보 중 필요한 사양을 갖춘 가장 저렴한 것은 <b>${esc(p.name||'이름 없는 후보')}</b>입니다.`:'<span class="sub">가격을 넣으면 필요한 사양을 갖춘 가장 저렴한 후보를 골라 줍니다.</span>'}
+ document.getElementById('bb').innerHTML=p?T(`가격을 넣은 후보 중 필요한 사양을 갖춘 가장 저렴한 것은 <b>${esc(p.name||'이름 없는 후보')}</b>입니다.`,`The cheapest priced model with everything you need is <b>${esc(p.name||'Unnamed')}</b>.`):`<span class="sub">${T('가격을 넣으면 필요한 사양을 갖춘 가장 저렴한 후보를 골라 줍니다.','Enter prices to find the cheapest model with everything you need.')}</span>`}
 function buyDraw(){const sel=(i,k,o,v,l)=>`<select data-i="${i}" data-k="${k}" aria-label="${l}">${o.map(([x,t])=>`<option value="${x}"${x===v?' selected':''}>${t}</option>`).join('')}</select>`;
- document.getElementById('bt').innerHTML=B.map((c,i)=>`<tr><td><input data-i="${i}" data-k="name" aria-label="이름" value="${esc(c.name)}"><td>${sel(i,'ram',[8,16,24,32,36,48,64,96,128].map(x=>[x,x+'GB']),c.ram,'RAM')}<td>${sel(i,'pro',[[false,'기본'],[true,'상위(Pro, Max)']],c.pro,'칩')}${D.need.newer?'<td>'+sel(i,'gen',[[false,'지금과 같음'],[true,'더 최신']],!!c.gen,'칩 세대'):''}<td>${sel(i,'fan',[[false,'없음'],[true,'있음']],c.fan,'팬')}<td>${sel(i,'disk',[256,512,1000,2000,4000,8000].map(x=>[x,gbs(x)]),c.disk,'저장 공간')}<td><input data-i="${i}" data-k="price" aria-label="가격(만원)" type="number" min="0" value="${c.price>0?+c.price:''}"><td class="jd" id="bj${i}"><td><button class="x" data-x="${i}" aria-label="${esc(c.name)} 삭제">삭제</button></tr>`).join('');buyResult()}
+ document.getElementById('bt').innerHTML=B.map((c,i)=>`<tr><td><input data-i="${i}" data-k="name" aria-label="${T('이름','Name')}" value="${esc(c.name)}"><td>${sel(i,'ram',[8,16,24,32,36,48,64,96,128].map(x=>[x,x+'GB']),c.ram,'RAM')}<td>${sel(i,'pro',[[false,T('기본','Base')],[true,T('상위(Pro, Max)','Pro or Max')]],c.pro,T('칩','Chip'))}${D.need.newer?'<td>'+sel(i,'gen',[[false,T('지금과 같음','Same as now')],[true,T('더 최신','Newer')]],!!c.gen,T('칩 세대','Generation')):''}<td>${sel(i,'fan',[[false,T('없음','No')],[true,T('있음','Yes')]],c.fan,T('팬','Fan'))}<td>${sel(i,'disk',[256,512,1000,2000,4000,8000].map(x=>[x,gbs(x)]),c.disk,T('저장 공간','Storage'))}<td><input data-i="${i}" data-k="price" aria-label="${T('가격(만원)','Price')}" type="number" min="0" value="${c.price>0?+c.price:''}"><td class="jd" id="bj${i}"><td><button class="x" data-x="${i}" aria-label="${esc(c.name)} ${T('삭제','remove')}">${T('삭제','Remove')}</button></tr>`).join('');buyResult()}
 document.getElementById('bt').oninput=e=>{const{i,k}=e.target.dataset,v=e.target.value;if(i===undefined)return;B[i][k]=k==='name'?v:k==='pro'||k==='fan'||k==='gen'?v==='true':+v;save('macfit-buy',B);buyResult()};
 document.getElementById('bt').onclick=e=>{const x=e.target.dataset.x;if(x===undefined)return;B.splice(+x,1);save('macfit-buy',B);buyDraw()};
-document.getElementById('badd').onclick=()=>{B.push({name:'새 후보',ram:D.need.ramGB,pro:D.need.better,gen:D.need.newer,fan:D.need.fan,disk:D.need.diskGB});save('macfit-buy',B);buyDraw();document.querySelector('#bt tr:last-child input').select()};
+document.getElementById('badd').onclick=()=>{B.push({name:T('새 후보','New model'),ram:D.need.ramGB,pro:D.need.better,gen:D.need.newer,fan:D.need.fan,disk:D.need.diskGB});save('macfit-buy',B);buyDraw();document.querySelector('#bt tr:last-child input').select()};
 buyDraw();
 // 앱 정리 전후. 기록이 있는 날만 세고 사용 시간으로 가중 평균한다.
 const V1=D.views.find(v=>v.key==='day'),DC=V1.columns.map((c,i)=>({...c,i})).filter(c=>c.hours>0);
 function side(cs){const h=cs.reduce((s,c)=>s+c.hours,0),w=f=>h?cs.reduce((s,c)=>s+f(c)*c.hours,0)/h:0;
  return{days:cs.length,h,short:w(c=>c.shortShare),ram:w(c=>c.demandGB),cpu:w(c=>c.cpu),slow:h?cs.reduce((s,c)=>s+c.episodes,0)/h*8:0,app:a=>w(c=>a.memMB[c.i])}}
 function compare(k){const a=side(DC.slice(Math.max(0,k-7),k)),b=side(DC.slice(k,k+7));
- if(a.days<2||b.days<2||a.h<3||b.h<3)return{a,b,t:'비교할 기록이 아직 부족합니다',enough:false};
+ if(a.days<2||b.days<2||a.h<3||b.h<3)return{a,b,t:T('비교할 기록이 아직 부족합니다','Not enough records to compare yet'),enough:false};
  const ds=b.short-a.short,dr=a.ram?(b.ram-a.ram)/a.ram:0;
- return{a,b,enough:true,t:ds<=-.01?'덜 버벅입니다':ds>=.01?'더 버벅입니다':dr<=-.1?'버벅임은 비슷하지만 RAM 여유가 늘었습니다':dr>=.1?'버벅임은 비슷하지만 RAM을 더 씁니다':'전과 비슷합니다'}}
+ return{a,b,enough:true,t:ds<=-.01?T('덜 버벅입니다','it stutters less'):ds>=.01?T('더 버벅입니다','it stutters more'):dr<=-.1?T('버벅임은 비슷하지만 RAM 여유가 늘었습니다','about the same stutter, but more free RAM'):dr>=.1?T('버벅임은 비슷하지만 RAM을 더 씁니다','about the same stutter, but more RAM used'):T('전과 비슷합니다','about the same as before')}}
 function cmpDraw(){const s=document.getElementById('cd'),k=+s.value,r=compare(k),{a,b}=r;
- document.getElementById('ch').textContent=r.enough?`${DC[k].full}부터 ${r.t}`:r.t;
- if(!r.enough){document.getElementById('cb').innerHTML='<p>고른 날 앞뒤로 각각 2일, 3시간 이상 기록이 필요합니다.</p>';return}
+ document.getElementById('ch').textContent=r.enough?T(`${DC[k].full}부터 ${r.t}`,`Since ${DC[k].full}, ${r.t}`):r.t;
+ if(!r.enough){document.getElementById('cb').innerHTML=`<p>${T('고른 날 앞뒤로 각각 2일, 3시간 이상 기록이 필요합니다.','Each side of the chosen day needs at least 2 days and 3 hours of records.')}</p>`;return}
  const row=(t,f,x,y)=>`<tr><td>${t}<td class="n">${f(x)}<td class="n">${f(y)}</tr>`;
  const ap=V1.apps.filter(x=>!sys(x.name)).map(x=>[x.name,a.app(x),b.app(x)]).filter(x=>Math.abs(x[2]-x[1])>=100).sort((x,y)=>Math.abs(y[2]-y[1])-Math.abs(x[2]-x[1])).slice(0,5);
- document.getElementById('cb').innerHTML=`<p class="res">${r.t}</p><div class="scroll"><table><tr><th>항목<th class="n">정리 전 ${a.days}일<th class="n">정리 후 ${b.days}일</tr>${row('자원이 부족했던 시간',v=>pc(v*100),a.short,b.short)}${row('8시간당 느려진 횟수',v=>v.toFixed(1)+'번',a.slow,b.slow)}${row('RAM 필요량 평균',v=>v.toFixed(1)+'GB',a.ram,b.ram)}${row('CPU 평균',pc,a.cpu,b.cpu)}</table></div>${ap.length?`<h3>RAM 사용이 많이 바뀐 앱</h3><div class="scroll"><table><tr><th>앱<th class="n">정리 전<th class="n">정리 후</tr>${ap.map(x=>row(esc(x[0]),mem,x[1],x[2])).join('')}</table></div>`:''}<p class="sub">맨 위의 새 맥북 추천은 정리 전 기록까지 포함한 결과입니다.</p>`}
+ document.getElementById('cb').innerHTML=`<p class="res">${EN?r.t[0].toUpperCase()+r.t.slice(1):r.t}</p><div class="scroll"><table><tr><th>${T('항목','Item')}<th class="n">${T(`정리 전 ${a.days}일`,`Before, ${a.days} days`)}<th class="n">${T(`정리 후 ${b.days}일`,`After, ${b.days} days`)}</tr>${row(T('자원이 부족했던 시간','Time short on resources'),v=>pc(v*100),a.short,b.short)}${row(T('8시간당 느려진 횟수','Slowdowns per 8 hours'),v=>v.toFixed(1)+T('번',''),a.slow,b.slow)}${row(T('RAM 필요량 평균','Average RAM demand'),v=>v.toFixed(1)+'GB',a.ram,b.ram)}${row(T('CPU 평균','Average CPU'),pc,a.cpu,b.cpu)}</table></div>${ap.length?`<h3>${T('RAM 사용이 많이 바뀐 앱','Apps whose RAM use changed most')}</h3><div class="scroll"><table><tr><th>${T('앱','App')}<th class="n">${T('정리 전','Before')}<th class="n">${T('정리 후','After')}</tr>${ap.map(x=>row(esc(an(x[0])),mem,x[1],x[2])).join('')}</table></div>`:''}<p class="sub">${T('맨 위의 새 맥북 추천은 정리 전 기록까지 포함한 결과입니다.','The recommendation at the top includes records from before the cleanup.')}</p>`}
 {const s=document.getElementById('cd'),o=load('macfit-day',null),d=DC.findIndex(c=>c.full===o);
  s.innerHTML=DC.map((c,i)=>`<option value="${i}">${c.full}</option>`).reverse().join('');
  s.value=d>=0?d:Math.max(0,DC.length-Math.min(7,Math.floor(DC.length/2)||1));s.onchange=()=>{save('macfit-day',DC[+s.value].full);cmpDraw()};cmpDraw()}
 // 펼친 상태는 이 브라우저에만 기억한다. 저장이 막혀 있어도 동작한다.
 const cards=[...document.querySelectorAll('details.card')],all=document.getElementById('all');
 try{const o=JSON.parse(localStorage.getItem('macfit-open')||'[]');cards.forEach(c=>c.open=o.includes(c.id))}catch{}
-const sync=()=>{all.textContent=cards.every(c=>c.open)?'모두 접기':'모두 펼치기'};
+const sync=()=>{all.textContent=cards.every(c=>c.open)?T('모두 접기','Collapse all'):T('모두 펼치기','Expand all')};
 cards.forEach(c=>c.addEventListener('toggle',()=>{sync();try{localStorage.setItem('macfit-open',JSON.stringify(cards.filter(x=>x.open).map(x=>x.id)))}catch{}}));
 all.onclick=()=>{const v=!cards.every(c=>c.open);cards.forEach(c=>c.open=v)};sync();
 // 인쇄하거나 PDF로 저장할 때는 모두 펼친다.
@@ -172,16 +182,16 @@ function seg(id,items,cur,set){$(id).innerHTML=items.map(([k,t])=>`<button data-
  $(id).querySelectorAll('button').forEach(e=>e.onclick=()=>{set(e.dataset.k);draw();$(id).querySelector('[aria-pressed=true]').focus()})}
 function draw(){const[key,f,b]=M[K],V=D.views.find(v=>v.key===P),C=V.columns,n=C.length,hour=P==='hour';
  seg('sp',D.views.map(v=>[v.key,v.title]),P,k=>P=k);seg('sm',Object.keys(M).map(k=>[k,k]),K,k=>K=k);
- $('hs').textContent=(hour?'최근 90일을 시각별로 모은':`${V.title}별`)+` 평균 ${K} 사용량입니다. 점선 칸은 기록이 없는 때입니다.`;
+ $('hs').textContent=EN?`Average ${K} use ${hour?'by hour of day over the last 90 days':'by '+V.title.toLowerCase()}. Dashed cells have no records.`:(hour?'최근 90일을 시각별로 모은':`${V.title}별`)+` 평균 ${K} 사용량입니다. 점선 칸은 기록이 없는 때입니다.`;
  const sum=a=>a[key].reduce((s,v,i)=>s+v*C[i].hours,0);
- const rows=[{name:'맥북 전체',v:C.map(c=>c[key])},...[...V.apps].sort((x,y)=>sum(y)-sum(x)).slice(0,12).map(a=>({name:a.name,v:a[key]}))];
+ const rows=[{name:T('맥북 전체','Whole Mac'),v:C.map(c=>c[key])},...[...V.apps].sort((x,y)=>sum(y)-sum(x)).slice(0,12).map(a=>({name:an(a.name),v:a[key]}))];
  const step=hour?3:Math.ceil(n/12);
  hm.style.gridTemplateColumns=`150px repeat(${n},minmax(20px,${n<15?'96px':'1fr'}))`;hm.style.minWidth=n<15?'0':'720px';
  hm.innerHTML=rows.map(r=>`<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div>`+r.v.map((v,i)=>C[i].hours>0?`<div class="c" style="background:${col(v,b)}" data-t="${esc(r.name)} · ${C[i].full} · ${f(v)}"></div>`:'<div class="c none"></div>').join('')).join('')+'<div></div>'+C.map((c,i)=>`<div class="x">${(hour?i:n-1-i)%step?'':c.label}</div>`).join('');
- $('lg').innerHTML=`<em>${f(b[0])} 미만</em>`+[0,1,2,3,4,5,6,7].map(i=>`<span style="background:var(--h${i})"></span>`).join('')+`<em>${f(b[6])} 이상</em>`;
- $('pt').textContent=`${V.title}별 요약`;
+ $('lg').innerHTML=`<em>${T(f(b[0])+' 미만','under '+f(b[0]))}</em>`+[0,1,2,3,4,5,6,7].map(i=>`<span style="background:var(--h${i})"></span>`).join('')+`<em>${T(f(b[6])+' 이상',f(b[6])+'+')}</em>`;
+ $('pt').textContent=T(`${V.title}별 요약`,`Summary by ${V.title.toLowerCase()}`);
  const L=C.filter(c=>c.hours>0);if(!hour)L.reverse();
- $('ps').innerHTML=`<table><tr><th>${V.title}<th class="n">사용 시간<th class="n">CPU 평균<th class="n">GPU 평균<th class="n">RAM 필요량 평균<th class="n">부족했던 시간<th class="n">느려진 횟수</tr>${L.map(c=>`<tr><td>${c.full}<td class="n">${c.hours<1?Math.max(1,Math.round(c.hours*60))+'분':c.hours.toFixed(1)+'시간'}<td class="n">${pc(c.cpu)}<td class="n">${pc(c.gpu)}<td class="n">${c.demandGB.toFixed(1)}GB<td class="n">${pc(c.shortShare*100)}<td class="n">${c.episodes}번</tr>`).join('')}</table>`}
+ $('ps').innerHTML=`<table><tr><th>${V.title}<th class="n">${T('사용 시간','Use')}<th class="n">${T('CPU 평균','CPU avg')}<th class="n">${T('GPU 평균','GPU avg')}<th class="n">${T('RAM 필요량 평균','RAM demand avg')}<th class="n">${T('부족했던 시간','Time short')}<th class="n">${T('느려진 횟수','Slowdowns')}</tr>${L.map(c=>`<tr><td>${c.full}<td class="n">${hr(c.hours)}<td class="n">${pc(c.cpu)}<td class="n">${pc(c.gpu)}<td class="n">${c.demandGB.toFixed(1)}GB<td class="n">${pc(c.shortShare*100)}<td class="n">${c.episodes}${T('번','')}</tr>`).join('')}</table>`}
 hm.onmousemove=e=>{const t=e.target.dataset.t;tip.style.display=t?'block':'none';if(t){tip.textContent=t;tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=e.clientY+14+'px'}};
 hm.onmouseleave=()=>tip.style.display='none';
 draw()}

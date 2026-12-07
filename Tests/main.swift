@@ -1,6 +1,7 @@
 import Foundation
 
 // 가상 데이터로 판정 로직을 확인한다. 인자로 폴더를 주면 예시 리포트도 만든다.
+isKorean = true   // 판정 문장은 한국어 기준으로 시험한다
 var failed = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "  ok   \(what)" : "  FAIL \(what)"); if !ok { failed += 1 } }
 
@@ -72,6 +73,16 @@ let lk = Data(#"{"donate":{"url":"https://example.com/x</script>","label":"응�
 let page = try ReportPage.html(Gen().report(), template: "<script>const L=/*LINKS*/null;</script>", links: lk)
 check(!page.contains("x</script>") && page.contains("https://link.coupang.com/a/x"), "링크를 안전하게 넣음")
 check(try ReportPage.html(nil, template: "/*LINKS*/null", links: Data("깨진".utf8)) == "null", "깨진 links.json은 무시")
+
+print("영어")
+isKorean = false
+r = Gen(days: 21, demandGB: 22, tight: 0.12, diskPerDay: 0.6).report()
+let enText = ([r.headline] + r.specs.flatMap { [$0.label, $0.value, $0.why, $0.now] }
+    + r.verdicts.flatMap { [$0.title, $0.question, $0.plain, $0.evidence, $0.advice] } + r.fixes
+    + r.views.flatMap { [$0.title] + $0.columns.flatMap { [$0.label, $0.full] } }).joined(separator: " ")
+check(!enText.contains { ("가"..."힣").contains($0) }, "영어 리포트에 한국어 없음")
+check(r.headline == "Your next MacBook: 32GB RAM", "영어 제목: \(r.headline)")
+isKorean = true
 
 print("RAM 부족")
 r = Gen(demandGB: 22, tight: 0.12).report()
@@ -226,8 +237,11 @@ if CommandLine.arguments.contains("perf") {
 if CommandLine.arguments.count > 1 {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1])
     let tpl = try String(contentsOf: URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    let demo = Data(#"{"donate":{"url":"https://example.com/donate","label":"커피 한 잔으로 응원하기"},"shop":{"air":"https://example.com/air","pro":"https://example.com/pro","proChip":"https://example.com/prochip","button":"쿠팡에서 보기","disclosure":"이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."}}"#.utf8)
-    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06, diskPerDay: 0.4).report(), template: tpl, links: demo)
-        .write(to: dir.appendingPathComponent("sample.html"), atomically: true, encoding: .utf8)
+    let demo = Data(#"{"donate":{"url":"https://example.com/donate","label":"커피 한 잔으로 응원하기","labelEn":"Buy me a coffee"},"shop":{"air":"https://example.com/air","pro":"https://example.com/pro","proChip":"https://example.com/prochip","button":"쿠팡에서 보기","disclosure":"이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."}}"#.utf8)
+    for (ko, name) in [(true, "sample.html"), (false, "sample_en.html")] {
+        isKorean = ko
+        try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06, diskPerDay: 0.4).report(), template: tpl, links: demo)
+            .write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
 }
 print(failed == 0 ? "모두 통과" : "\(failed)건 실패"); exit(failed == 0 ? 0 : 1)

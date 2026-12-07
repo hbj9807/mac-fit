@@ -8,7 +8,7 @@ let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .user
 /// "1.1 (2026-12-04 14:30)". 만든 시각까지 있어 같은 번호라도 구분된다.
 let appVersion: String = {
     let i = Bundle.main.infoDictionary ?? [:]
-    return "\(i["CFBundleShortVersionString"] as? String ?? "?") (\(i["MFBuildDate"] as? String ?? "개발용"))"
+    return "\(i["CFBundleShortVersionString"] as? String ?? "?") (\(i["MFBuildDate"] as? String ?? L("개발용", "dev")))"
 }()
 
 func writeReport(_ store: Store, to url: URL) throws {
@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
             store = try Store(path: home.appendingPathComponent("usage.db").path)
-        } catch { alert("기록 파일을 열 수 없습니다", error.localizedDescription); NSApp.terminate(nil); return }
+        } catch { alert(L("기록 파일을 열 수 없습니다", "Can't open the usage file"), error.localizedDescription); NSApp.terminate(nil); return }
 
         guard consent() else { NSApp.terminate(nil); return }
         buildMenu()
@@ -80,8 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         UserDefaults.standard.set(true, forKey: "ready")
         DispatchQueue.main.async { self.refreshIcon() }   // 알림이 꺼져 있어도 아이콘으로 알 수 있다
         let c = UNMutableNotificationContent()
-        c.title = "맥북 사양 결과가 나왔어요"
-        c.body = "\(p.days)일 동안의 기록으로 새 맥북에 필요한 사양을 정리했습니다. 눌러서 확인하세요."
+        c.title = L("맥북 사양 결과가 나왔어요", "Your MacBook spec report is ready")
+        c.body = L("\(p.days)일 동안의 기록으로 새 맥북에 필요한 사양을 정리했습니다. 눌러서 확인하세요.",
+                   "Based on \(p.days) days of use, here is what your next MacBook needs. Click to see it.")
         c.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "ready", content: c, trigger: nil))
     }
@@ -97,18 +98,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private func consent() -> Bool {
         if UserDefaults.standard.bool(forKey: "consented") { return true }
         let a = NSAlert()
-        a.messageText = "맥북 사용량을 기록할까요?"
-        a.informativeText = """
+        a.messageText = L("맥북 사용량을 기록할까요?", "Record how you use this Mac?")
+        a.informativeText = L("""
         새 맥북에 필요한 사양을 알아보기 위해 30초마다 기록합니다.
 
         기록하는 것: 앱 이름, CPU·GPU·RAM 사용량, 발열 단계, 저장 공간 사용량
         기록하지 않는 것: 창 제목, 방문한 사이트, 입력 내용, 파일 이름
 
         기록은 이 맥북에만 저장되고 인터넷으로 보내지 않습니다. 메뉴 막대에서 언제든 멈추거나 지울 수 있습니다.
-        """
-        a.addButton(withTitle: "기록 시작")
-        a.addButton(withTitle: "취소")
-        let box = NSButton(checkboxWithTitle: "맥을 켤 때 자동으로 실행", target: nil, action: nil)
+        """, """
+        MacFit takes a snapshot every 30 seconds to work out what your next MacBook needs.
+
+        Recorded: app names, CPU, GPU and RAM use, heat level, storage used
+        Never recorded: window titles, websites, what you type, file names
+
+        Everything stays on this Mac and nothing is sent over the internet. You can pause or erase it anytime from the menu bar.
+        """)
+        a.addButton(withTitle: L("기록 시작", "Start Recording"))
+        a.addButton(withTitle: L("취소", "Cancel"))
+        let box = NSButton(checkboxWithTitle: L("맥을 켤 때 자동으로 실행", "Open automatically when the Mac starts"), target: nil, action: nil)
         box.state = .on; box.sizeToFit()
         a.accessoryView = box
         NSApp.activate(ignoringOtherApps: true)
@@ -119,7 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
     private func setLogin(_ on: Bool) {
         do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
-        catch { alert("자동 실행을 바꾸지 못했습니다", "시스템 설정 > 일반 > 로그인 항목에서 직접 추가해 주세요.\n\(error.localizedDescription)") }
+        catch { alert(L("자동 실행을 바꾸지 못했습니다", "Couldn't change the login item"),
+                      L("시스템 설정 > 일반 > 로그인 항목에서 직접 추가해 주세요.", "Add it yourself in System Settings > General > Login Items.") + "\n\(error.localizedDescription)") }
     }
 
     private func buildMenu() {
@@ -130,19 +139,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i); return i
         }
         m.addItem(status); m.addItem(.separator())
-        _ = add("리포트 보기", #selector(openReport))
-        let send = NSMenuItem(title: "리포트 보내기", action: nil, keyEquivalent: ""), sub = NSMenu()
-        for (t, a) in [("맥으로 (펼쳐 볼 수 있는 파일)…", #selector(sendToMac)), ("휴대폰으로 (PDF)…", #selector(sendToPhone))] {
+        _ = add(L("리포트 보기", "Open Report"), #selector(openReport))
+        let send = NSMenuItem(title: L("리포트 보내기", "Send Report"), action: nil, keyEquivalent: ""), sub = NSMenu()
+        for (t, a) in [(L("맥으로 (펼쳐 볼 수 있는 파일)…", "To a Mac (interactive file)…"), #selector(sendToMac)),
+                       (L("휴대폰으로 (PDF)…", "To a Phone (PDF)…"), #selector(sendToPhone))] {
             let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; sub.addItem(i)
         }
         send.submenu = sub; m.addItem(send)
         m.addItem(.separator())
-        pauseItem = add("기록 멈추기", #selector(togglePause))
-        loginItem = add("맥을 켤 때 자동 실행", #selector(toggleLogin))
-        _ = add("기록 모두 지우기…", #selector(wipe))
+        pauseItem = add(L("기록 멈추기", "Pause Recording"), #selector(togglePause))
+        loginItem = add(L("맥을 켤 때 자동 실행", "Open at Login"), #selector(toggleLogin))
+        _ = add(L("기록 모두 지우기…", "Erase All Records…"), #selector(wipe))
         m.addItem(.separator())
-        m.addItem(NSMenuItem(title: "버전 \(appVersion)", action: nil, keyEquivalent: ""))
-        _ = add("종료", #selector(quit))
+        m.addItem(NSMenuItem(title: L("버전", "Version") + " \(appVersion)", action: nil, keyEquivalent: ""))
+        _ = add(L("종료", "Quit"), #selector(quit))
         item.menu = m
     }
     private func refreshIcon() {
@@ -150,12 +160,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         b.image = IconArt.menuBar()
         b.setAccessibilityLabel("MacFit")
         b.appearsDisabled = paused               // 멈추면 흐리게
-        b.title = readyUnseen ? " 결과" : ""      // 결과가 나오면 글자를 붙인다
+        b.title = readyUnseen ? L(" 결과", " Result") : ""      // 결과가 나오면 글자를 붙인다
         b.imagePosition = readyUnseen ? .imageLeading : .imageOnly
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         status.title = statusText()
-        pauseItem.title = paused ? "기록 다시 시작" : "기록 멈추기"
+        pauseItem.title = paused ? L("기록 다시 시작", "Resume Recording") : L("기록 멈추기", "Pause Recording")
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
@@ -168,16 +178,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
     private func showStatus() {
         let a = NSAlert()
-        a.messageText = "MacFit이 켜져 있습니다"
-        a.informativeText = """
-        \(statusText())
-        버전 \(appVersion)
-
-        메뉴 막대에 아이콘이 안 보이면 메뉴 막대 설정에서 MacFit을 켜 주세요. 아이콘이 없어도 기록은 계속됩니다.
-        """
-        a.addButton(withTitle: "리포트 보기")
-        a.addButton(withTitle: "닫기").keyEquivalent = "\u{1b}"
-        a.addButton(withTitle: "메뉴 막대 설정 열기")
+        a.messageText = L("MacFit이 켜져 있습니다", "MacFit is running")
+        a.informativeText = "\(statusText())\n" + L("버전", "Version") + " \(appVersion)\n\n"
+            + L("메뉴 막대에 아이콘이 안 보이면 메뉴 막대 설정에서 MacFit을 켜 주세요. 아이콘이 없어도 기록은 계속됩니다.",
+                "If the menu bar icon is missing, turn MacFit on in Menu Bar settings. Recording continues either way.")
+        a.addButton(withTitle: L("리포트 보기", "Open Report"))
+        a.addButton(withTitle: L("닫기", "Close")).keyEquivalent = "\u{1b}"
+        a.addButton(withTitle: L("메뉴 막대 설정 열기", "Open Menu Bar Settings"))
         NSApp.activate(ignoringOtherApps: true)
         switch a.runModal() {
         case .alertFirstButtonReturn: openReport()
@@ -187,14 +194,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
     }
     private func statusText() -> String {
-        if let e = lastError { return "저장 실패: \(e)" }
-        if readyUnseen { return "결과가 나왔습니다. 리포트를 열어 보세요" }
-        if paused { return "기록을 멈췄습니다" }
+        if let e = lastError { return L("저장 실패: ", "Couldn't save: ") + e }
+        if readyUnseen { return L("결과가 나왔습니다. 리포트를 열어 보세요", "Your result is ready. Open the report") }
+        if paused { return L("기록을 멈췄습니다", "Recording paused") }
         if let t = lastSaved {
             let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
-            return "기록 중 · 마지막 저장 \(f.string(from: t))"
+            return L("기록 중 · 마지막 저장 ", "Recording · last saved ") + f.string(from: t)
         }
-        return "기록 준비 중"
+        return L("기록 준비 중", "Getting ready")
     }
 
     /// 기록이 쌓이면 계산에 RAM을 수백 MB 쓰므로, 끝나면 사라지는 별도 프로세스에서 만든다.
@@ -207,10 +214,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         p.terminationHandler = { p in
             let msg = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             DispatchQueue.main.async {
-                if p.terminationStatus == 0 { then(url) } else { self.alert("리포트를 만들지 못했습니다", msg) }
+                if p.terminationStatus == 0 { then(url) } else { self.alert(L("리포트를 만들지 못했습니다", "Couldn't make the report"), msg) }
             }
         }
-        do { try p.run() } catch { alert("리포트를 만들지 못했습니다", error.localizedDescription) }
+        do { try p.run() } catch { alert(L("리포트를 만들지 못했습니다", "Couldn't make the report"), error.localizedDescription) }
     }
     @objc private func openReport() {
         buildReport { url in
@@ -226,14 +233,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MacFit", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        let u = dir.appendingPathComponent("맥북 리포트 \(f.string(from: Date())).\(ext)")
+        let u = dir.appendingPathComponent(L("맥북 리포트", "MacBook Report") + " \(f.string(from: Date())).\(ext)")
         try? FileManager.default.removeItem(at: u)
         return u
     }
     @objc private func sendToMac() {
         buildReport { url in
             do { let u = try self.shareFile("html"); try FileManager.default.copyItem(at: url, to: u); self.share(u) }
-            catch { self.alert("리포트를 보내지 못했습니다", error.localizedDescription) }
+            catch { self.alert(L("리포트를 보내지 못했습니다", "Couldn't send the report"), error.localizedDescription) }
         }
     }
     @objc private func sendToPhone() {
@@ -241,9 +248,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             do {
                 let u = try self.shareFile("pdf")
                 PDFMaker().make(from: url, to: u) { e in
-                    if let e { self.alert("PDF를 만들지 못했습니다", e.localizedDescription) } else { self.share(u) }
+                    if let e { self.alert(L("PDF를 만들지 못했습니다", "Couldn't make the PDF"), e.localizedDescription) } else { self.share(u) }
                 }
-            } catch { self.alert("리포트를 보내지 못했습니다", error.localizedDescription) }
+            } catch { self.alert(L("리포트를 보내지 못했습니다", "Couldn't send the report"), error.localizedDescription) }
         }
     }
     private func share(_ url: URL) {
@@ -259,10 +266,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     @objc private func toggleLogin() { setLogin(SMAppService.mainApp.status != .enabled) }
     @objc private func wipe() {
         let a = NSAlert()
-        a.messageText = "기록을 모두 지울까요?"
-        a.informativeText = "지금까지 쌓인 사용량과 리포트가 사라지며 되돌릴 수 없습니다."
-        a.addButton(withTitle: "취소")
-        a.addButton(withTitle: "지우기").hasDestructiveAction = true
+        a.messageText = L("기록을 모두 지울까요?", "Erase all records?")
+        a.informativeText = L("지금까지 쌓인 사용량과 리포트가 사라지며 되돌릴 수 없습니다.", "All recorded usage and the report will be deleted. This can't be undone.")
+        a.addButton(withTitle: L("취소", "Cancel"))
+        a.addButton(withTitle: L("지우기", "Erase")).hasDestructiveAction = true
         NSApp.activate(ignoringOtherApps: true)
         guard a.runModal() == .alertSecondButtonReturn else { return }
         db.async {

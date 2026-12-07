@@ -35,6 +35,7 @@ struct Report: Codable {
     var activeHours: Double, activeDays: Int
     var confident: Bool
     var headline: String
+    var enough: Bool                 // 지금 사양으로 충분해서 새로 살 필요가 없음
     var needHours: Double, needDays: Int
     var specs: [Spec]
     var need: Need
@@ -80,7 +81,8 @@ enum Advisor {
             for s in g { for a in appsAt[s.ts] ?? [] { load[a.name, default: 0] += byRAM ? a.memMB : a.cpu + a.gpu } }
             let start = g[0].ts - g[0].dt
             return Episode(ts: start, firstSample: g[0].ts, minutes: (g[g.count - 1].ts - start) / 60,
-                           cause: ["RAM", "CPU", "코어 하나", "GPU", "발열"].filter(hit.contains).joined(separator: " + "),
+                           cause: ["RAM", "CPU", "코어 하나", "GPU", "발열"].filter(hit.contains)
+                               .map { ["코어 하나": L("코어 하나", "Single core"), "발열": L("발열", "Heat")][$0] ?? $0 }.joined(separator: " + "),
                            cpu: avg(\.cpu), gpu: avg(\.gpu), demandGB: avg(\.memDemandMB) / 1024,
                            topApps: load.sorted { $0.value > $1.value }.prefix(3).map(\.key))
         }
@@ -92,7 +94,7 @@ enum Advisor {
         return s[min(s.count - 1, Int((Double(s.count - 1) * p).rounded()))]
     }
     private static func pct(_ x: Double) -> String {
-        x > 0 && x < 0.001 ? "0.1% 미만" : String(format: "%.1f%%", x * 100)
+        x > 0 && x < 0.001 ? L("0.1% 미만", "under 0.1%") : String(format: "%.1f%%", x * 100)
     }
     private static func gb(_ x: Double) -> String { String(format: "%.1fGB", x) }
     private static func grade(_ x: Double, _ warn: Double, _ bad: Double) -> Level {
@@ -101,9 +103,9 @@ enum Advisor {
     /// "하루 8시간 쓴다면 약 N분"
     static func perDay(_ share: Double) -> String {
         let m = share * 480
-        return m < 1 ? "하루 8시간 쓴다면 1분도 안 됩니다."
-            : m < 60 ? "하루 8시간 쓴다면 약 \(Int(m.rounded()))분입니다."
-            : String(format: "하루 8시간 쓴다면 약 %.1f시간입니다.", m / 60)
+        return m < 1 ? L("하루 8시간 쓴다면 1분도 안 됩니다.", "That's less than a minute in an 8-hour day.")
+            : m < 60 ? L("하루 8시간 쓴다면 약 \(Int(m.rounded()))분입니다.", "That's about \(Int(m.rounded())) min in an 8-hour day.")
+            : String(format: L("하루 8시간 쓴다면 약 %.1f시간입니다.", "That's about %.1f hours in an 8-hour day."), m / 60)
     }
     /// 날마다 마지막으로 잰 저장 공간 사용량에 직선을 맞춰 하루 증가량(GB)을 낸다.
     /// 5일 이상, 첫날과 마지막 날이 7일 이상 떨어져 있어야 낸다.
@@ -172,23 +174,28 @@ enum Advisor {
         case .bad: ram = max(next, fits)
         }
         verdicts.append(Verdict(key: "ram", title: "RAM", level: ramLevel,
-            question: "앱을 여러 개 켜도 괜찮나요?",
-            plain: ramLevel == .ok ? (ram == ramGB ? "네, 넉넉합니다." : "지금은 괜찮지만 여유가 많지 않습니다.")
-                : "\(ramLevel == .warn ? "가끔" : "자주") 버거워합니다. \(perDay(tight))",
-            evidence: "메모리가 빠듯했던 시간 \(pct(tight)), 필요량 상위 5% 지점 \(gb(demand))",
-            advice: ram == ramGB ? "지금과 같은 \(ramGB)GB로 충분합니다"
-                : ramLevel == .ok ? "지금은 버티지만 여유가 적습니다. 새로 산다면 \(ram)GB를 권합니다" : "\(ram)GB를 권합니다"))
+            question: L("앱을 여러 개 켜도 괜찮나요?", "Can it handle many apps at once?"),
+            plain: ramLevel == .ok ? (ram == ramGB ? L("네, 넉넉합니다.", "Yes, with room to spare.")
+                                                   : L("지금은 괜찮지만 여유가 많지 않습니다.", "Fine for now, but not much headroom."))
+                : (ramLevel == .warn ? L("가끔 버거워합니다. ", "It struggles sometimes. ") : L("자주 버거워합니다. ", "It struggles often. ")) + perDay(tight),
+            evidence: L("메모리가 빠듯했던 시간 \(pct(tight)), 필요량 상위 5% 지점 \(gb(demand))",
+                        "Memory was tight \(pct(tight)) of the time; 95th-percentile demand \(gb(demand))"),
+            advice: ram == ramGB ? L("지금과 같은 \(ramGB)GB로 충분합니다", "The same \(ramGB)GB is enough")
+                : ramLevel == .ok ? L("지금은 버티지만 여유가 적습니다. 새로 산다면 \(ram)GB를 권합니다", "It copes now with little headroom. If you buy new, get \(ram)GB")
+                : L("\(ram)GB를 권합니다", "Get \(ram)GB")))
 
         // 발열
         let hot = share { $0.thermal >= 2 }, warm = share { $0.thermal >= 1 }
         let thermalLevel: Level = hot >= 0.03 ? .bad : (hot >= 0.005 || warm >= 0.10) ? .warn : .ok
-        let thermal = Verdict(key: "thermal", title: "발열", level: thermalLevel,
-            question: "뜨거워져서 느려지나요?",
-            plain: thermalLevel == .ok ? "아니요, 열은 문제없습니다."
-                : thermalLevel == .warn ? "가끔 뜨거워집니다." : "자주 뜨거워져 속도가 떨어집니다. \(perDay(hot))",
-            evidence: "심한 발열 \(pct(hot)), 약한 발열까지 합치면 \(pct(warm))",
-            advice: thermalLevel == .ok ? "팬 없는 Air로 충분합니다"
-                : thermalLevel == .warn ? "받침대나 통풍으로 먼저 개선해 보세요" : "팬이 있는 모델을 권합니다")
+        let thermal = Verdict(key: "thermal", title: L("발열", "Heat"), level: thermalLevel,
+            question: L("뜨거워져서 느려지나요?", "Does heat slow it down?"),
+            plain: thermalLevel == .ok ? L("아니요, 열은 문제없습니다.", "No, heat is not a problem.")
+                : thermalLevel == .warn ? L("가끔 뜨거워집니다.", "It gets hot sometimes.")
+                : L("자주 뜨거워져 속도가 떨어집니다. ", "It often gets hot and slows down. ") + perDay(hot),
+            evidence: L("심한 발열 \(pct(hot)), 약한 발열까지 합치면 \(pct(warm))", "Serious heat \(pct(hot)), \(pct(warm)) including mild heat"),
+            advice: thermalLevel == .ok ? L("팬 없는 Air로 충분합니다", "A fanless Air is fine")
+                : thermalLevel == .warn ? L("받침대나 통풍으로 먼저 개선해 보세요", "Try a stand or better airflow first")
+                : L("팬이 있는 모델을 권합니다", "Get a model with a fan"))
 
         // CPU
         let cpuFullSamples = ss.filter { $0.cpu >= cpuFull }
@@ -199,19 +206,20 @@ enum Advisor {
             : Double(cpuFullSamples.filter { $0.thermal >= 2 }.count) / Double(cpuFullSamples.count)
         var betterCPU = false
         let cpuAdvice: String
-        if cpuLevel == .ok { cpuAdvice = "기본 칩으로 충분합니다" }
-        else if let a = cpuApp {
-            cpuAdvice = "\(a) 하나가 원인입니다. 칩보다 이 앱부터 점검하세요"
-            fixes.append("\(a): 다른 앱을 쓰는 동안 뒤에서 CPU를 많이 씁니다. 업데이트, 설정, 자동 실행 여부를 확인하세요.")
-        } else if cpuHot >= 0.5 { cpuAdvice = "발열로 느려진 영향이 큽니다. 냉각이 먼저입니다" }
-        else if cpuLevel == .warn { cpuAdvice = "최신 기본 칩으로 바꾸는 정도면 됩니다" }
-        else { cpuAdvice = "코어가 더 많은 상위 칩을 권합니다"; betterCPU = true }
+        if cpuLevel == .ok { cpuAdvice = L("기본 칩으로 충분합니다", "The base chip is enough") }
+        else if let a = cpuApp.map(appLabel) {
+            cpuAdvice = L("\(a) 하나가 원인입니다. 칩보다 이 앱부터 점검하세요", "\(a) alone is the cause. Check that app before buying a faster chip")
+            fixes.append(L("\(a): 다른 앱을 쓰는 동안 뒤에서 CPU를 많이 씁니다. 업데이트, 설정, 자동 실행 여부를 확인하세요.",
+                           "\(a): uses a lot of CPU in the background while you work in other apps. Check for updates, its settings, and whether it opens at login."))
+        } else if cpuHot >= 0.5 { cpuAdvice = L("발열로 느려진 영향이 큽니다. 냉각이 먼저입니다", "Heat is the main reason it slows. Fix cooling first") }
+        else if cpuLevel == .warn { cpuAdvice = L("최신 기본 칩으로 바꾸는 정도면 됩니다", "A newer base chip is enough") }
+        else { cpuAdvice = L("코어가 더 많은 상위 칩을 권합니다", "Get a higher-tier chip with more cores"); betterCPU = true }
         verdicts.append(Verdict(key: "cpu", title: "CPU", level: cpuLevel,
-            question: "무거운 작업도 잘 처리하나요?",
-            plain: cpuLevel == .ok ? "네, 힘이 남습니다."
-                : cpuApp != nil ? "\(cpuApp!) 앱 하나가 힘을 너무 많이 씁니다."
-                : "\(cpuLevel == .warn ? "가끔" : "자주") 힘에 부칩니다. \(perDay(cpuShare))",
-            evidence: "\(cores)개 코어를 80% 넘게 쓴 시간 \(pct(cpuShare))", advice: cpuAdvice))
+            question: L("무거운 작업도 잘 처리하나요?", "Does it handle heavy work?"),
+            plain: cpuLevel == .ok ? L("네, 힘이 남습니다.", "Yes, with power to spare.")
+                : cpuApp != nil ? L("\(appLabel(cpuApp!)) 앱 하나가 힘을 너무 많이 씁니다.", "One app, \(appLabel(cpuApp!)), uses too much power.")
+                : (cpuLevel == .warn ? L("가끔 힘에 부칩니다. ", "It runs out of power sometimes. ") : L("자주 힘에 부칩니다. ", "It runs out of power often. ")) + perDay(cpuShare),
+            evidence: L("\(cores)개 코어를 80% 넘게 쓴 시간 \(pct(cpuShare))", "All \(cores) cores above 80% for \(pct(cpuShare)) of the time"), advice: cpuAdvice))
 
         // 코어 하나의 속도. 앞에 띄운 앱만 세므로 기다리는 시간에 가깝다.
         let coreSamples = ss.filter { $0.frontHot >= 0 }
@@ -225,17 +233,18 @@ enum Advisor {
             var by: [String: Double] = [:]
             for s in full { by[s.front, default: 0] += s.dt }
             let top = by.max { $0.value < $1.value }.flatMap { $0.value / (sh * coreSec) >= 0.7 ? $0.key : nil }
-            verdicts.append(Verdict(key: "core", title: "코어 하나", level: lv,
-                question: "한 가지 일을 빨리 끝내나요?",
-                plain: lv == .ok ? "네, 앱 하나를 쓸 때 빠릅니다."
-                    : "\(lv == .warn ? "가끔" : "자주") 기다리게 합니다. \(perDay(sh))",
-                evidence: "앞에 띄운 앱이 코어 하나를 85% 넘게 쓴 시간 \(pct(sh)), 측정한 시간 "
-                    + String(format: "%.1f시간", coreSec / 3600),
-                advice: lv == .ok ? "지금 칩의 속도로 충분합니다"
-                    : lv == .warn ? "더 최신 세대 칩이면 조금 빨라집니다"
-                    : "코어가 많은 칩보다 최신 세대 칩을 권합니다"))
-            if lv != .ok, let t = top {
-                fixes.append("\(t): 이 앱을 쓸 때 코어 하나가 꽉 차는 일이 많습니다. 업데이트를 확인하고, 무거운 파일이나 탭, 확장 기능을 줄여 보세요.")
+            verdicts.append(Verdict(key: "core", title: L("코어 하나", "Single core"), level: lv,
+                question: L("한 가지 일을 빨리 끝내나요?", "Does it finish one task quickly?"),
+                plain: lv == .ok ? L("네, 앱 하나를 쓸 때 빠릅니다.", "Yes, it's quick in the app you're using.")
+                    : (lv == .warn ? L("가끔 기다리게 합니다. ", "It makes you wait sometimes. ") : L("자주 기다리게 합니다. ", "It makes you wait often. ")) + perDay(sh),
+                evidence: L("앞에 띄운 앱이 코어 하나를 85% 넘게 쓴 시간 \(pct(sh)), 측정한 시간 ", "The front app maxed one core above 85% for \(pct(sh)) of the time, measured over ")
+                    + String(format: L("%.1f시간", "%.1f hours"), coreSec / 3600),
+                advice: lv == .ok ? L("지금 칩의 속도로 충분합니다", "Your current chip is fast enough")
+                    : lv == .warn ? L("더 최신 세대 칩이면 조금 빨라집니다", "A newer-generation chip would be a bit faster")
+                    : L("코어가 많은 칩보다 최신 세대 칩을 권합니다", "Get a newer-generation chip rather than more cores")))
+            if lv != .ok, let t = top.map(appLabel) {
+                fixes.append(L("\(t): 이 앱을 쓸 때 코어 하나가 꽉 차는 일이 많습니다. 업데이트를 확인하고, 무거운 파일이나 탭, 확장 기능을 줄여 보세요.",
+                               "\(t): often maxes out one core. Check for updates and cut back on heavy files, tabs or extensions."))
             }
         }
 
@@ -245,17 +254,17 @@ enum Advisor {
         let gpuApp = gpuLevel == .ok ? nil : culprit(ss.filter { $0.gpu >= gpuFull }) { $0.gpu }
         var betterGPU = false
         let gpuAdvice: String
-        if gpuLevel == .ok { gpuAdvice = "기본 GPU로 충분합니다" }
+        if gpuLevel == .ok { gpuAdvice = L("기본 GPU로 충분합니다", "The base GPU is enough") }
         else if let a = gpuApp, a != "화면 표시(WindowServer)" {
-            gpuAdvice = "\(a) 하나가 원인입니다. 이 앱부터 점검하세요"
-            fixes.append("\(a): 다른 앱을 쓰는 동안 뒤에서 GPU를 많이 씁니다.")
-        } else if gpuLevel == .warn { gpuAdvice = "최신 기본 칩으로 바꾸는 정도면 됩니다" }
-        else { gpuAdvice = "GPU 코어가 더 많은 상위 칩을 권합니다"; betterGPU = true }
+            gpuAdvice = L("\(appLabel(a)) 하나가 원인입니다. 이 앱부터 점검하세요", "\(appLabel(a)) alone is the cause. Check that app first")
+            fixes.append(L("\(appLabel(a)): 다른 앱을 쓰는 동안 뒤에서 GPU를 많이 씁니다.", "\(appLabel(a)): uses a lot of GPU in the background while you work in other apps."))
+        } else if gpuLevel == .warn { gpuAdvice = L("최신 기본 칩으로 바꾸는 정도면 됩니다", "A newer base chip is enough") }
+        else { gpuAdvice = L("GPU 코어가 더 많은 상위 칩을 권합니다", "Get a higher-tier chip with more GPU cores"); betterGPU = true }
         verdicts.append(Verdict(key: "gpu", title: "GPU", level: gpuLevel,
-            question: "영상과 그래픽은 부드러운가요?",
-            plain: gpuLevel == .ok ? "네, 여유 있습니다."
-                : "\(gpuLevel == .warn ? "가끔" : "자주") 버거워합니다. \(perDay(gpuShare))",
-            evidence: "GPU를 85% 넘게 쓴 시간 \(pct(gpuShare))", advice: gpuAdvice))
+            question: L("영상과 그래픽은 부드러운가요?", "Are video and graphics smooth?"),
+            plain: gpuLevel == .ok ? L("네, 여유 있습니다.", "Yes, with room to spare.")
+                : (gpuLevel == .warn ? L("가끔 버거워합니다. ", "It struggles sometimes. ") : L("자주 버거워합니다. ", "It struggles often. ")) + perDay(gpuShare),
+            evidence: L("GPU를 85% 넘게 쓴 시간 \(pct(gpuShare))", "GPU above 85% for \(pct(gpuShare)) of the time"), advice: gpuAdvice))
         verdicts.append(thermal)
 
         // 저장 공간
@@ -270,22 +279,24 @@ enum Advisor {
         let disk = diskOptions.first { Double($0) >= max(used * 1.5, in3 * 1.15) } ?? diskOptions.last!
         let trendText = trend.map { t -> String in
             let y = t.perDay * 365
-            let base = y >= 1 ? String(format: "1년에 약 %.0fGB씩 늘고 있습니다", y)
-                : y <= -1 ? "기록하는 동안 오히려 줄었습니다" : "거의 늘지 않습니다"
-            return base + (t.spanDays < 14 ? " (기록이 2주 미만이라 참고만 하세요)" : "")
+            let base = y >= 1 ? String(format: L("1년에 약 %.0fGB씩 늘고 있습니다", "It's growing by about %.0fGB a year"), y)
+                : y <= -1 ? L("기록하는 동안 오히려 줄었습니다", "It actually shrank while recording") : L("거의 늘지 않습니다", "It's barely growing")
+            return base + (t.spanDays < 14 ? L(" (기록이 2주 미만이라 참고만 하세요)", " (under 2 weeks of records, so treat it as a rough guide)") : "")
         }
-        verdicts.append(Verdict(key: "disk", title: "저장 공간", level: diskLevel,
-            question: "저장 공간은 넉넉한가요?",
-            plain: (diskLevel == .ok ? "네, \(Int((fill * 100).rounded()))%만 찼습니다." : "거의 찼습니다. \(Int((fill * 100).rounded()))%를 쓰고 있습니다.")
+        let full = Int((fill * 100).rounded())
+        verdicts.append(Verdict(key: "disk", title: L("저장 공간", "Storage"), level: diskLevel,
+            question: L("저장 공간은 넉넉한가요?", "Is there enough storage?"),
+            plain: (diskLevel == .ok ? L("네, \(full)%만 찼습니다.", "Yes, it's only \(full)% full.") : L("거의 찼습니다. \(full)%를 쓰고 있습니다.", "It's almost full at \(full)%."))
                 + (trendText.map { " \($0)." } ?? ""),
-            evidence: String(format: "%.0fGB 중 %.0fGB 사용", diskGB, used)
-                + (useTrend ? String(format: ", 이대로면 3년 뒤 약 %.0fGB", in3) : ""),
-            advice: "\(diskLabel(disk)) 이상이면 여유롭습니다"))
-        if diskLevel != .ok { fixes.append("저장 공간이 거의 찼습니다. 큰 파일을 정리하거나 외장 SSD로 옮기세요.") }
+            evidence: String(format: L("%.0fGB 중 %.0fGB 사용", "%2$.0fGB of %1$.0fGB used"), diskGB, used)
+                + (useTrend ? String(format: L(", 이대로면 3년 뒤 약 %.0fGB", ", about %.0fGB in 3 years at this rate"), in3) : ""),
+            advice: L("\(diskLabel(disk)) 이상이면 여유롭습니다", "\(diskLabel(disk)) or more gives you room")))
+        if diskLevel != .ok { fixes.append(L("저장 공간이 거의 찼습니다. 큰 파일을 정리하거나 외장 SSD로 옮기세요.", "Storage is almost full. Clear out large files or move them to an external SSD.")) }
 
         let lowPower = share { $0.lowPower }
         if lowPower >= 0.2 {
-            fixes.append("저전력 모드가 사용 시간의 \(pct(lowPower)) 동안 켜져 있었습니다. 성능을 낮추는 설정이니 꺼 보세요.")
+            fixes.append(L("저전력 모드가 사용 시간의 \(pct(lowPower)) 동안 켜져 있었습니다. 성능을 낮추는 설정이니 꺼 보세요.",
+                           "Low Power Mode was on \(pct(lowPower)) of the time. It lowers performance, so try turning it off."))
         }
 
         // 앱별 집계
@@ -308,9 +319,10 @@ enum Advisor {
 
         if ramLevel != .ok {
             let heavy = rows.filter { !$0.name.hasPrefix("macOS") && !$0.name.hasPrefix("화면 표시") }.prefix(3)
-                .map { "\($0.name) \(gb($0.memAvgMB / 1024))" }
+                .map { "\(appLabel($0.name)) \(gb($0.memAvgMB / 1024))" }
             if !heavy.isEmpty {
-                fixes.append("RAM을 많이 쓰는 앱은 \(heavy.joined(separator: ", "))입니다. 안 쓸 때 종료하거나 탭을 줄여 보세요.")
+                fixes.append(L("RAM을 많이 쓰는 앱은 \(heavy.joined(separator: ", "))입니다. 안 쓸 때 종료하거나 탭을 줄여 보세요.",
+                               "The apps using the most RAM are \(heavy.joined(separator: ", ")). Quit them when idle or close some tabs."))
             }
         }
 
@@ -328,38 +340,45 @@ enum Advisor {
         var buckets: [Bucket] = [], lo = 0.0
         for o in ramOptions.filter({ $0 >= 8 && $0 <= 48 }) {
             let hi = Double(o)
-            buckets.append(Bucket(label: "\(Int(lo))~\(o)GB",
+            buckets.append(Bucket(label: L("\(Int(lo))~\(o)GB", "\(Int(lo))–\(o)GB"),
                                   share: share { let g = $0.memDemandMB / 1024; return g > lo && g <= hi }))
             lo = hi
         }
-        buckets.append(Bucket(label: "48GB 초과", share: share { $0.memDemandMB / 1024 > 48 }))
+        buckets.append(Bucket(label: L("48GB 초과", "Over 48GB"), share: share { $0.memDemandMB / 1024 > 48 }))
 
         let fan = thermalLevel == .bad, better = betterCPU || betterGPU
         let upgrade = ramLevel != .ok || fan || better || newer
         let headline: String
+        let enough = confident && !upgrade && fixes.isEmpty && ram <= ramGB
         if !confident {
-            headline = "아직 기록이 부족합니다. 아래는 임시 결과입니다"
+            headline = L("아직 기록이 부족합니다. 아래는 임시 결과입니다", "Not enough records yet. These results are provisional")
         } else if upgrade {
-            headline = "다음 맥북은 RAM \(ram)GB" + (newer ? ", 최신 세대" + (better ? "의 상위 칩" : " 칩") : better ? ", 상위 칩" : "") + (fan ? ", 팬 있는 모델" : "") + (fan || better || newer ? "을 권합니다" : "를 권합니다")
+            headline = isKorean
+                ? "다음 맥북은 RAM \(ram)GB" + (newer ? ", 최신 세대" + (better ? "의 상위 칩" : " 칩") : better ? ", 상위 칩" : "") + (fan ? ", 팬 있는 모델" : "") + (fan || better || newer ? "을 권합니다" : "를 권합니다")
+                : "Your next MacBook: \(ram)GB RAM" + (newer ? (better ? ", a newer-generation higher-tier chip" : ", a newer-generation chip") : better ? ", a higher-tier chip" : "") + (fan ? ", a model with a fan" : "")
         } else if fixes.isEmpty && ram > ramGB {
-            headline = "지금도 쓸 만합니다. 새로 산다면 RAM \(ram)GB를 권합니다"
-        } else if fixes.isEmpty {
-            headline = "지금 사양으로 충분합니다"
+            headline = L("지금도 쓸 만합니다. 새로 산다면 RAM \(ram)GB를 권합니다", "Your Mac still works well. If you buy new, get \(ram)GB RAM")
+        } else if enough {
+            headline = L("지금 사양으로 충분합니다", "Your current Mac is enough")
         } else {
-            headline = "새로 사기 전에 아래 항목부터 고쳐 보세요"
+            headline = L("새로 사기 전에 아래 항목부터 고쳐 보세요", "Before buying, try fixing the items below")
         }
         return Report(machine: machine, from: first.ts, to: last.ts, activeHours: hours, activeDays: days,
-                      confident: confident, headline: headline,
+                      confident: confident, headline: headline, enough: enough,
                       needHours: minHours, needDays: minDays,
-                      specs: [Spec(label: "RAM", value: "\(ram)GB", why: "앱을 여러 개 켜 두는 공간",
-                                   now: ram > ramGB ? "지금 \(ramGB)GB보다 크게" : "지금과 같음"),
-                              Spec(label: "칩", value: (newer ? "최신 세대 " : "") + (better ? "상위 칩(Pro급)" : "기본 칩"), why: "작업을 처리하는 속도",
-                                   now: newer ? "지금보다 새로운 세대로" : better ? "지금보다 강하게" : "지금과 같은 등급"),
-                              Spec(label: "냉각", value: fan ? "팬 있는 모델" : "팬 없어도 됨", why: "열을 식히는 방식",
-                                   now: fan ? "Air보다 Pro" : "Air로 충분"),
-                              Spec(label: "저장 공간", value: "\(diskLabel(disk)) 이상", why: "사진과 파일을 담는 공간",
-                                   now: String(format: "지금 %.0fGB 사용", used)
-                                       + (useTrend ? String(format: ", 1년에 %.0fGB씩 늘어남", yearly) : ""))],
+                      specs: [Spec(label: "RAM", value: "\(ram)GB", why: L("앱을 여러 개 켜 두는 공간", "Room for many open apps"),
+                                   now: ram > ramGB ? L("지금 \(ramGB)GB보다 크게", "More than your \(ramGB)GB now") : L("지금과 같음", "Same as now")),
+                              Spec(label: L("칩", "Chip"), value: isKorean ? (newer ? "최신 세대 " : "") + (better ? "상위 칩(Pro급)" : "기본 칩")
+                                                                 : (newer ? "Newer " : "") + (better ? "Pro-tier chip" : newer ? "base chip" : "Base chip"),
+                                   why: L("작업을 처리하는 속도", "How fast work gets done"),
+                                   now: newer ? L("지금보다 새로운 세대로", "A newer generation than now") : better ? L("지금보다 강하게", "Stronger than now") : L("지금과 같은 등급", "Same tier as now")),
+                              Spec(label: L("냉각", "Cooling"), value: fan ? L("팬 있는 모델", "Model with a fan") : L("팬 없어도 됨", "No fan needed"),
+                                   why: L("열을 식히는 방식", "How it stays cool"),
+                                   now: fan ? L("Air보다 Pro", "Pro rather than Air") : L("Air로 충분", "Air is fine")),
+                              Spec(label: L("저장 공간", "Storage"), value: L("\(diskLabel(disk)) 이상", "\(diskLabel(disk)) or more"),
+                                   why: L("사진과 파일을 담는 공간", "Space for photos and files"),
+                                   now: String(format: L("지금 %.0fGB 사용", "%.0fGB used now"), used)
+                                       + (useTrend ? String(format: L(", 1년에 %.0fGB씩 늘어남", ", growing %.0fGB a year"), yearly) : ""))],
                       need: Need(ramGB: ram, minRamGB: ramLevel == .ok ? min(ramGB, ram) : ram, better: better, fan: fan, newer: newer,
                                  diskGB: disk, usedGB: used),
                       verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,

@@ -12,7 +12,7 @@ struct Machine {
 
     static func sysctlString(_ key: String) -> String {
         var n = 0
-        guard sysctlbyname(key, nil, &n, nil, 0) == 0, n > 0 else { return "알 수 없음" }
+        guard sysctlbyname(key, nil, &n, nil, 0) == 0, n > 0 else { return L("알 수 없음", "Unknown") }
         var buf = [CChar](repeating: 0, count: n)
         sysctlbyname(key, &buf, &n, nil, 0)
         return String(cString: buf)

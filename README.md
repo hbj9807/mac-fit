@@ -2,6 +2,10 @@
 
 맥북 사용량을 1~2주 기록해 **새 맥북에 필요한 사양**을 알려 주는 메뉴 막대 앱. 애플 실리콘, macOS 14 이상.
 
+## 언어
+
+맥의 첫 번째 선호 언어가 한국어면 한국어, 아니면 영어로 나온다. 시험할 때는 `MACFIT_LANG=en` 또는 `ko`로 바꿀 수 있다.
+
 ## 설치
 
 1. `build/MacFit.zip`을 AirDrop으로 보내고 압축을 푼다.
@@ -38,8 +42,8 @@
 
 `Resources/links.json`에 주소를 넣으면 리포트에 나온다. 비워 둔 항목은 보이지 않는다. https 주소만 쓴다.
 
-- `donate.url`: 리포트 맨 아래와 바닥글의 후원 버튼
-- `shop.air`, `shop.pro`, `shop.proChip`: 추천 결과가 팬 없는 Air, 팬 있는 Pro, 상위 칩 Pro일 때 각각 보여 줄 구매 링크. `shop.disclosure`는 쿠팡 파트너스 고지 문구이므로 지우지 않는다.
+- `donate.url`: 리포트 맨 아래와 바닥글의 후원 버튼. 글자는 `label`(한국어), `labelEn`(영어)
+- `shop.air`, `shop.pro`, `shop.proChip`: 추천 결과가 팬 없는 Air, 팬 있는 Pro, 상위 칩 Pro일 때 각각 보여 줄 구매 링크. 쿠팡은 국내용이라 영어 화면에서는 나오지 않는다. `shop.disclosure`는 쿠팡 파트너스 고지 문구이므로 지우지 않는다.
 
 ## 판정 기준
 
