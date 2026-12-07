@@ -8,12 +8,12 @@
   "shop": {
     "_설명": "추천 사양에 맞는 맥북 구매 링크. 한국어 화면에서만 보인다. air = 팬 없어도 되는 경우, pro = 팬이 필요한 경우, proChip = 상위 칩이 필요한 경우(비우면 pro 링크를 쓴다). 화면 크기마다 버튼이 하나씩 생긴다.",
     "air": {
-      "13인치": "",
-      "15인치": ""
+      "13인치": "https://link.coupang.com/a/jh0nXBVZdI",
+      "15인치": "https://link.coupang.com/a/jh0pHhRRo4"
     },
     "pro": {
-      "14인치": "",
-      "16인치": ""
+      "14인치": "https://link.coupang.com/a/jh0rBUCWfQ",
+      "16인치": "https://link.coupang.com/a/jh0t03y5Yq"
     },
     "proChip": {
       "14인치": "",
