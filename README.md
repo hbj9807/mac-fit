@@ -6,6 +6,10 @@
 
 MacFit is a free menu bar app. Leave it running for a week or two. It quietly measures how hard you push your Mac, then gives you a plain-language report: how much RAM to buy, whether the base chip is enough, whether you need a fan, and how much storage to get.
 
+[![Download](https://img.shields.io/github/v/release/hbj9807/mac-fit?label=Download&color=2370cd)](https://github.com/hbj9807/mac-fit/releases/latest)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/hbj9807)
+[![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
+
 ![MacFit report](docs/report-en.png)
 
 ## Why
@@ -86,3 +90,7 @@ Only the Xcode command line tools are needed. No other dependencies.
 MacFit is free. If it helped you choose your next Mac, you can [buy me a coffee](https://buymeacoffee.com/hbj9807). ☕
 
 The Korean report includes Coupang Partners links to MacBooks that match your result. Purchases through those links may earn a small commission at no extra cost to you. The English report has no shopping links.
+
+## License
+
+[MIT](LICENSE). You can use, modify and share MacFit freely, as long as you keep the copyright notice.

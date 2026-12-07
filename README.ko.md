@@ -6,6 +6,10 @@
 
 MacFit은 무료 메뉴 막대 앱입니다. 1~2주만 켜 두면 맥을 얼마나 힘들게 쓰는지 조용히 재고, 쉬운 말로 된 리포트를 만들어 줍니다. RAM은 몇 GB가 필요한지, 기본 칩으로 충분한지, 팬이 있는 모델이 필요한지, 저장 공간은 얼마나 사야 하는지 알려 줍니다.
 
+[![내려받기](https://img.shields.io/github/v/release/hbj9807/mac-fit?label=%EB%82%B4%EB%A0%A4%EB%B0%9B%EA%B8%B0&color=2370cd)](https://github.com/hbj9807/mac-fit/releases/latest)
+[![커피 한 잔으로 응원하기](https://img.shields.io/badge/%EC%BB%A4%ED%94%BC%20%ED%95%9C%20%EC%9E%94%EC%9C%BC%EB%A1%9C%20%EC%9D%91%EC%9B%90%ED%95%98%EA%B8%B0-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/hbj9807)
+[![라이선스: MIT](https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4-MIT-lightgrey)](LICENSE)
+
 ![MacFit 리포트](docs/report-ko.png)
 
 ## 왜 만들었나요
@@ -86,3 +90,7 @@ Xcode 명령줄 도구만 있으면 됩니다. 다른 의존성은 없습니다.
 MacFit은 무료입니다. 새 맥을 고르는 데 도움이 됐다면 [커피 한 잔으로 응원](https://buymeacoffee.com/hbj9807)해 주세요. ☕
 
 한국어 리포트에는 추천 사양에 맞는 맥북의 쿠팡 링크가 있습니다. 이 링크는 쿠팡 파트너스 활동의 일환으로, 이를 통해 구매하면 일정액의 수수료를 받을 수 있습니다. 구매하는 분이 더 내는 돈은 없습니다.
+
+## 라이선스
+
+[MIT](LICENSE). 저작권 표시만 남기면 누구나 자유롭게 쓰고, 고치고, 나눌 수 있습니다.
