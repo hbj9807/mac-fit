@@ -6,7 +6,7 @@
 
 MacFit은 무료 메뉴 막대 앱입니다. 1~2주만 켜 두면 맥을 얼마나 힘들게 쓰는지 조용히 재고, 쉬운 말로 된 리포트를 만들어 줍니다. RAM은 몇 GB가 필요한지, 기본 칩으로 충분한지, 팬이 있는 모델이 필요한지, 저장 공간은 얼마나 사야 하는지 알려 줍니다.
 
-[![내려받기](https://img.shields.io/github/v/release/hbj9807/mac-fit?label=%EB%82%B4%EB%A0%A4%EB%B0%9B%EA%B8%B0&color=2370cd)](https://github.com/hbj9807/mac-fit/releases/latest)
+[![내려받기](https://img.shields.io/github/v/release/hbj9807/mac-fit?label=%EB%82%B4%EB%A0%A4%EB%B0%9B%EA%B8%B0&color=2370cd&sort=semver)](https://github.com/hbj9807/mac-fit/releases/latest)
 [![커피 한 잔으로 응원하기](https://img.shields.io/badge/%EC%BB%A4%ED%94%BC%20%ED%95%9C%20%EC%9E%94%EC%9C%BC%EB%A1%9C%20%EC%9D%91%EC%9B%90%ED%95%98%EA%B8%B0-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/hbj9807)
 [![라이선스: MIT](https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4-MIT-lightgrey)](LICENSE)
 
