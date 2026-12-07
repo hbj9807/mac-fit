@@ -5,7 +5,7 @@ var failed = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "  ok   \(what)" : "  FAIL \(what)"); if !ok { failed += 1 } }
 
 struct Gen {
-    var days = 7, demandGB = 12.0, tight = 0.0, cpu = 0.0, gpu = 0.0, hot = 0.0, disk = 200.0, runaway = false, cleanupDay = Int.max, core = -1.0
+    var days = 7, demandGB = 12.0, tight = 0.0, cpu = 0.0, gpu = 0.0, hot = 0.0, disk = 200.0, runaway = false, cleanupDay = Int.max, core = -1.0, diskPerDay = 0.0
     func make() -> ([Sample], [AppSample]) {
         var ss: [Sample] = [], aa: [AppSample] = []
         let cal = Calendar.current
@@ -22,7 +22,7 @@ struct Gen {
             let cleaned = d >= cleanupDay
             s.pressure = r < (cleaned ? tight / 4 : tight) ? 2 : 1
             s.memDemandMB = (demandGB + 2 * r - 1 - (cleaned ? 3 : 0)) * 1024; s.memUsedMB = min(14, demandGB) * 1024
-            s.diskUsedGB = disk; s.front = k % 960 < 600 ? "Google Chrome" : "Figma"
+            s.diskUsedGB = disk + diskPerDay * Double(d); s.front = k % 960 < 600 ? "Google Chrome" : "Figma"
             ss.append(s)
             // 실제 수집처럼 앱마다 한 줄만 넣는다.
             var now = [AppSample(ts: ts, name: "Google Chrome", cpu: 4, gpu: 3, memMB: (cleaned ? 1900 : 4200) + 500 * r),
@@ -54,6 +54,24 @@ check(abs(r.demandBuckets.reduce(0) { $0 + $1.share } - 1) < 1e-6, "RAM 구간 �
 check(r.episodeCount == 0, "부족한 순간 없음")
 r = Gen(demandGB: 19).report()
 check(level(r, "ram") == .ok && spec(r, "RAM") == "24GB" && r.headline.hasPrefix("지금도 쓸 만합니다"), "버티지만 여유가 적으면 새로 살 때만 24GB")
+
+print("저장 공간 추세")
+r = Gen(days: 21, disk: 200, diskPerDay: 0.2).report()
+check(spec(r, "저장 공간") == "512GB 이상", "하루 0.2GB면 3년 뒤 약 420GB라 512GB")
+r = Gen(days: 21, disk: 200, diskPerDay: 0.6).report()
+check(spec(r, "저장 공간") == "1TB 이상", "하루 0.6GB면 3년 뒤 약 860GB라 1TB")
+check(r.verdicts.first { $0.key == "disk" }!.plain.contains("1년에 약 219GB"), "증가량 문장")
+r = Gen(days: 10, disk: 200, diskPerDay: 0.6).report()
+check(spec(r, "저장 공간") == "512GB 이상" && r.verdicts.first { $0.key == "disk" }!.plain.contains("참고만"), "2주 미만이면 추천에 반영 안 함")
+r = Gen(days: 21, disk: 200, diskPerDay: -1).report()
+check(spec(r, "저장 공간") == "512GB 이상" && r.verdicts.first { $0.key == "disk" }!.plain.contains("줄었습니다"), "줄어들면 무시")
+check(Gen(days: 4, diskPerDay: 1).report().verdicts.first { $0.key == "disk" }!.plain.contains("1년") == false, "기록 4일이면 추세 없음")
+
+print("바깥 링크")
+let lk = Data(#"{"donate":{"url":"https://example.com/x</script>","label":"응원"},"shop":{"air":"https://link.coupang.com/a/x"}}"#.utf8)
+let page = try ReportPage.html(Gen().report(), template: "<script>const L=/*LINKS*/null;</script>", links: lk)
+check(!page.contains("x</script>") && page.contains("https://link.coupang.com/a/x"), "링크를 안전하게 넣음")
+check(try ReportPage.html(nil, template: "/*LINKS*/null", links: Data("깨진".utf8)) == "null", "깨진 links.json은 무시")
 
 print("RAM 부족")
 r = Gen(demandGB: 22, tight: 0.12).report()
@@ -208,7 +226,8 @@ if CommandLine.arguments.contains("perf") {
 if CommandLine.arguments.count > 1 {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1])
     let tpl = try String(contentsOf: URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06).report(), template: tpl)
+    let demo = Data(#"{"donate":{"url":"https://example.com/donate","label":"커피 한 잔으로 응원하기"},"shop":{"air":"https://example.com/air","pro":"https://example.com/pro","proChip":"https://example.com/prochip","button":"쿠팡에서 보기","disclosure":"이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."}}"#.utf8)
+    try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06, diskPerDay: 0.4).report(), template: tpl, links: demo)
         .write(to: dir.appendingPathComponent("sample.html"), atomically: true, encoding: .utf8)
 }
 print(failed == 0 ? "모두 통과" : "\(failed)건 실패"); exit(failed == 0 ? 0 : 1)

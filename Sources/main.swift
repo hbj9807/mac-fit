@@ -18,7 +18,9 @@ func writeReport(_ store: Store, to url: URL) throws {
     let r = Advisor.report(samples: try store.samples(), apps: try store.apps(), oldDays: try store.oldDays(),
                            machine: "\(m.chip) · RAM \(m.ramGB)GB · macOS \(m.os.majorVersion).\(m.os.minorVersion)",
                            ramGB: m.ramGB, cores: m.cores, diskGB: m.diskGB)
-    try ReportPage.html(r, template: tpl, version: appVersion).write(to: url, atomically: true, encoding: .utf8)
+    let links = try? Data(contentsOf: Bundle.main.url(forResource: "links", withExtension: "json")
+                          ?? URL(fileURLWithPath: "Resources/links.json"))
+    try ReportPage.html(r, template: tpl, version: appVersion, links: links).write(to: url, atomically: true, encoding: .utf8)
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {

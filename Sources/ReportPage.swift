@@ -2,12 +2,20 @@ import Foundation
 import WebKit
 
 enum ReportPage {
-    static func html(_ r: Report?, template: String, version: String = "시험") throws -> String {
+    /// links는 Resources/links.json 그대로. 읽을 수 없으면 바깥 링크 없이 만든다.
+    static func html(_ r: Report?, template: String, version: String = "시험", links: Data? = nil) throws -> String {
         let e = JSONEncoder()
         // JSONEncoder는 "/"를 "\/"로 쓰므로 앱 이름에 </script>가 있어도 안전하다.
         let json = try r.map { String(decoding: try e.encode($0), as: UTF8.self) } ?? "null"
         return template.replacingOccurrences(of: "{{VERSION}}", with: version)
             .replacingOccurrences(of: "/*DATA*/null", with: json)
+            .replacingOccurrences(of: "/*LINKS*/null", with: safeLinks(links))
+    }
+    /// JSON으로 다시 써서 스크립트 안에 넣어도 안전하게 만든다.
+    static func safeLinks(_ d: Data?) -> String {
+        guard let d, let o = try? JSONSerialization.jsonObject(with: d),
+              let out = try? JSONSerialization.data(withJSONObject: o, options: [.withoutEscapingSlashes]) else { return "null" }
+        return String(decoding: out, as: UTF8.self).replacingOccurrences(of: "<", with: "\\u003c")
     }
 }
 

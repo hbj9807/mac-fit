@@ -105,6 +105,24 @@ enum Advisor {
             : m < 60 ? "하루 8시간 쓴다면 약 \(Int(m.rounded()))분입니다."
             : String(format: "하루 8시간 쓴다면 약 %.1f시간입니다.", m / 60)
     }
+    /// 날마다 마지막으로 잰 저장 공간 사용량에 직선을 맞춰 하루 증가량(GB)을 낸다.
+    /// 5일 이상, 첫날과 마지막 날이 7일 이상 떨어져 있어야 낸다.
+    static func diskTrend(_ ss: [Sample], calendar: Calendar) -> (perDay: Double, spanDays: Double)? {
+        var byDay: [Double: Double] = [:]
+        for s in ss where s.diskUsedGB > 0 {
+            byDay[calendar.startOfDay(for: Date(timeIntervalSince1970: s.ts)).timeIntervalSince1970] = s.diskUsedGB
+        }
+        guard byDay.count >= 5, let lo = byDay.keys.min(), let hi = byDay.keys.max() else { return nil }
+        let span = (hi - lo) / 86400
+        guard span >= 6.5 else { return nil }
+        let pts = byDay.map { (($0.key - lo) / 86400, $0.value) }
+        let n = Double(pts.count)
+        let mx = pts.reduce(0) { $0 + $1.0 } / n, my = pts.reduce(0) { $0 + $1.1 } / n
+        let vx = pts.reduce(0) { $0 + ($1.0 - mx) * ($1.0 - mx) }
+        guard vx > 0 else { return nil }
+        let slope = pts.reduce(0) { $0 + ($1.0 - mx) * ($1.1 - my) } / vx
+        return (slope, span.rounded())
+    }
     static func diskLabel(_ g: Int) -> String { g >= 1000 ? "\(g / 1000)TB" : "\(g)GB" }
 
     static func report(samples all: [Sample], apps allApps: [AppSample], oldDays: [Double: Tally] = [:],
@@ -244,11 +262,24 @@ enum Advisor {
         let used = last.diskUsedGB
         let fill = diskGB > 0 ? used / diskGB : 0
         let diskLevel = grade(fill, 0.80, 0.90)
-        let disk = diskOptions.first { Double($0) >= used * 1.5 } ?? diskOptions.last!
+        // 2주 넘게 꾸준히 늘었다면 앞으로 3년 동안 늘어날 양까지 담을 크기를 권한다.
+        let trend = diskTrend(ss, calendar: calendar)
+        let yearly = max(0, (trend?.perDay ?? 0) * 365)
+        let useTrend = (trend?.spanDays ?? 0) >= 14 && yearly >= 1
+        let in3 = used + (useTrend ? yearly * 3 : 0)
+        let disk = diskOptions.first { Double($0) >= max(used * 1.5, in3 * 1.15) } ?? diskOptions.last!
+        let trendText = trend.map { t -> String in
+            let y = t.perDay * 365
+            let base = y >= 1 ? String(format: "1년에 약 %.0fGB씩 늘고 있습니다", y)
+                : y <= -1 ? "기록하는 동안 오히려 줄었습니다" : "거의 늘지 않습니다"
+            return base + (t.spanDays < 14 ? " (기록이 2주 미만이라 참고만 하세요)" : "")
+        }
         verdicts.append(Verdict(key: "disk", title: "저장 공간", level: diskLevel,
             question: "저장 공간은 넉넉한가요?",
-            plain: diskLevel == .ok ? "네, \(Int((fill * 100).rounded()))%만 찼습니다." : "거의 찼습니다. \(Int((fill * 100).rounded()))%를 쓰고 있습니다.",
-            evidence: String(format: "%.0fGB 중 %.0fGB 사용", diskGB, used),
+            plain: (diskLevel == .ok ? "네, \(Int((fill * 100).rounded()))%만 찼습니다." : "거의 찼습니다. \(Int((fill * 100).rounded()))%를 쓰고 있습니다.")
+                + (trendText.map { " \($0)." } ?? ""),
+            evidence: String(format: "%.0fGB 중 %.0fGB 사용", diskGB, used)
+                + (useTrend ? String(format: ", 이대로면 3년 뒤 약 %.0fGB", in3) : ""),
             advice: "\(diskLabel(disk)) 이상이면 여유롭습니다"))
         if diskLevel != .ok { fixes.append("저장 공간이 거의 찼습니다. 큰 파일을 정리하거나 외장 SSD로 옮기세요.") }
 
@@ -327,7 +358,8 @@ enum Advisor {
                               Spec(label: "냉각", value: fan ? "팬 있는 모델" : "팬 없어도 됨", why: "열을 식히는 방식",
                                    now: fan ? "Air보다 Pro" : "Air로 충분"),
                               Spec(label: "저장 공간", value: "\(diskLabel(disk)) 이상", why: "사진과 파일을 담는 공간",
-                                   now: String(format: "지금 %.0fGB 사용", used))],
+                                   now: String(format: "지금 %.0fGB 사용", used)
+                                       + (useTrend ? String(format: ", 1년에 %.0fGB씩 늘어남", yearly) : ""))],
                       need: Need(ramGB: ram, minRamGB: ramLevel == .ok ? min(ramGB, ram) : ram, better: better, fan: fan, newer: newer,
                                  diskGB: disk, usedGB: used),
                       verdicts: verdicts, fixes: fixes, demandBuckets: buckets, demandP95GB: demand,
