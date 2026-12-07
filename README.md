@@ -1,5 +1,12 @@
 # MacFit
 
+**English:** MacFit is a free menu bar app for Apple silicon Macs (macOS 14+). It records how hard you actually push your Mac for 1–2 weeks, then tells you how much RAM, which chip, whether you need a fan, and how much storage your next MacBook needs. Everything stays on your Mac; nothing is sent anywhere. The app is in English by default; switch to Korean from the menu bar (Language / 언어).
+
+- **Download:** the latest `MacFit.zip` from [Releases](https://github.com/hbj9807/mac-fit/releases/latest). Unzip, move `MacFit.app` to Applications, and open it. The app is not notarized, so macOS will warn you the first time: close the warning, then go to System Settings > Privacy & Security and click "Open Anyway".
+- **Support:** if MacFit helped, you can [buy me a coffee](https://buymeacoffee.com/hbj9807).
+
+---
+
 맥북 사용량을 1~2주 기록해 **새 맥북에 필요한 사양**을 알려 주는 메뉴 막대 앱. 애플 실리콘, macOS 14 이상.
 
 ## 언어
@@ -8,7 +15,7 @@
 
 ## 설치
 
-1. `build/MacFit.zip`을 AirDrop으로 보내고 압축을 푼다.
+1. [Releases](https://github.com/hbj9807/mac-fit/releases/latest)에서 `MacFit.zip`을 받아 압축을 푼다.
 2. `MacFit.app`을 응용 프로그램 폴더로 옮긴 뒤 연다.
 3. 확인되지 않은 앱이라는 경고가 뜨면 닫고, 시스템 설정 > 개인정보 보호 및 보안 맨 아래에서 "그래도 열기"를 누른다.
 4. 안내 창에서 "기록 시작"을 누른다.

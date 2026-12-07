@@ -1,7 +1,7 @@
 {
   "_설명": "리포트에 넣는 바깥 링크. 비워 두면 그 부분이 리포트에 나오지 않는다. https:// 주소만 쓴다.",
   "donate": {
-    "url": "",
+    "url": "https://buymeacoffee.com/hbj9807",
     "label": "커피 한 잔으로 응원하기",
     "labelEn": "Buy me a coffee"
   },
