@@ -75,6 +75,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
         guard consent() else { NSApp.terminate(nil); return }
         buildMenu()
+        // 개발용: MACFIT_MENU_TEST=1이면 언어를 여러 번 바꿔 메뉴를 다시 만들고 결과를 남긴 뒤 끝낸다. 설정은 바꾸지 않는다.
+        if ProcessInfo.processInfo.environment["MACFIT_MENU_TEST"] == "1" {
+            let keep = isKorean
+            for _ in 0..<6 { isKorean.toggle(); buildMenu() }
+            isKorean = keep; buildMenu()
+            let ok = item.menu?.items.first === status && item.button != nil
+            try? "menu ok=\(ok) items=\(item.menu?.items.count ?? 0)".write(toFile: NSTemporaryDirectory() + "macfit-menu-test.txt", atomically: true, encoding: .utf8)
+            NSApp.terminate(nil); return
+        }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
@@ -163,8 +172,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     private func buildMenu() {
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // 아이콘은 한 번만 만든다. 지우고 다시 만들면 macOS가 새 항목으로 보고 메뉴 막대에서 숨길 수 있다.
+        if item == nil { item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
+        item.autosaveName = "MacFit"
         refreshIcon()
+        status.menu?.removeItem(status)   // 메뉴 항목은 한 메뉴에만 들어갈 수 있다. 옛 메뉴에서 먼저 뺀다.
         let m = NSMenu(); m.delegate = self
         func add(_ t: String, _ s: Selector) -> NSMenuItem {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i); return i
@@ -195,8 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
     @objc private func pickLanguage(_ i: NSMenuItem) {
         setLanguage(korean: i.tag == 1)
-        NSStatusBar.system.removeStatusItem(item)
-        buildMenu()       // 메뉴 글자를 새 언어로 다시 만든다. 리포트는 다음에 열 때 바뀐다.
+        // 메뉴를 닫은 뒤 같은 아이콘에 새 언어의 메뉴를 붙인다. 리포트는 다음에 열 때 바뀐다.
+        DispatchQueue.main.async { self.buildMenu() }
     }
     private func refreshIcon() {
         guard let b = item.button else { return }
