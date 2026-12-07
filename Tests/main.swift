@@ -237,7 +237,7 @@ if CommandLine.arguments.contains("perf") {
 if CommandLine.arguments.count > 1 {
     let dir = URL(fileURLWithPath: CommandLine.arguments[1])
     let tpl = try String(contentsOf: URL(fileURLWithPath: "Resources/report.html"), encoding: .utf8)
-    let demo = Data(#"{"donate":{"url":"https://example.com/donate","label":"커피 한 잔으로 응원하기","labelEn":"Buy me a coffee"},"shop":{"air":"https://example.com/air","pro":"https://example.com/pro","proChip":"https://example.com/prochip","button":"쿠팡에서 보기","disclosure":"이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."}}"#.utf8)
+    let demo = Data(#"{"donate":{"url":"https://example.com/donate","label":"커피 한 잔으로 응원하기","labelEn":"Buy me a coffee"},"shop":{"air":{"13인치":"https://example.com/air13","15인치":"https://example.com/air15"},"pro":{"14인치":"https://example.com/pro14","16인치":"https://example.com/pro16"},"button":"쿠팡에서 보기","disclosure":"이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."}}"#.utf8)
     for (ko, name) in [(true, "sample.html"), (false, "sample_en.html")] {
         isKorean = ko
         try ReportPage.html(Gen(days: 80, demandGB: 22, tight: 0.12, cpu: 0.03, cleanupDay: 74, core: 0.06, diskPerDay: 0.4).report(), template: tpl, links: demo)

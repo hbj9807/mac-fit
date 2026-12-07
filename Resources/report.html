@@ -39,7 +39,7 @@ dt{font-weight:650;margin-top:12px}dd{margin:2px 0 0}dl{margin:0}
 .btn{margin:12px 0}.pick{margin-top:12px}.res{font-size:20px;font-weight:650;margin-top:16px}
 footer{text-align:center;color:var(--ink2);font-size:13px;padding:0 20px 40px}
 footer a{color:inherit}.go{display:inline-block;margin:14px 0 8px;background:var(--ink);color:var(--surface);text-decoration:none;border-radius:8px;padding:8px 18px;font-size:14px;font-weight:600}.go:focus-visible{outline:2px solid var(--bar);outline-offset:2px}
-.shop b{font-size:18px}.thanks{text-align:center}
+.shop b{font-size:18px}.btns .go{margin-right:8px}.thanks{text-align:center}
 table{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
 th{font-weight:500;color:var(--ink2);font-size:12px;text-align:left}
 th,td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
@@ -103,10 +103,13 @@ const top=[...D.demandBuckets].sort((a,b)=>b.share-a.share)[0];
 const fold=(id,t,hint,body)=>`<details class="card" id="${id}"><summary><span><b class="t">${t}</b><span class="sub">${hint}</span></span></summary><div class="in">${body}</div></details>`;
 const prog=Math.min(1,D.activeHours/D.needHours,D.activeDays/D.needDays);
 // 추천 사양에 맞는 구매 링크. links.json에 그 등급의 주소가 있을 때만 보인다.
-function shop(){if(EN)return'';const S=LK.shop||{},N=D.need,k=N.better?'proChip':N.fan?'pro':'air';if(!ok(S[k]))return'';
+function shop(){if(EN)return'';const S=LK.shop||{},N=D.need,k=N.better?'proChip':N.fan?'pro':'air';
+ // 등급마다 화면 크기별 링크를 둔다. 상위 칩 링크가 없으면 Pro 링크를 쓴다.
+ let L0=S[k];if(k==='proChip'&&!L0)L0=S.pro;const B0=typeof L0==='string'?{'':L0}:(L0||{});
+ const btns=Object.entries(B0).filter(([,u])=>ok(u)).sort((a,b)=>(parseInt(a[0])||0)-(parseInt(b[0])||0));if(!btns.length)return'';
  const name={air:'MacBook Air',pro:'MacBook Pro',proChip:T('MacBook Pro (Pro·Max 칩)','MacBook Pro (Pro or Max chip)')}[k];
  const same=D.enough;
- return`<section class="shop"><h2>${same?T('그래도 새로 산다면','If you buy new anyway'):T('이 사양에 맞는 맥북 보기','See MacBooks that fit')}</h2><p><b>${name}</b>${N.newer?T(' · 최신 세대 칩',' · newer-generation chip'):''} · RAM ${N.ramGB}GB · ${T('저장 공간 '+gbs(N.diskGB)+' 이상',gbs(N.diskGB)+'+ storage')}</p>${D.confident?'':`<p class="sub">${T('기록이 부족해 임시 결과 기준입니다.','Based on provisional results.')}</p>`}${link(S[k],S.button||T('보러 가기','Take a look'),'go')}<p class="sub">${esc(S.disclosure||'')}</p></section>`}
+ return`<section class="shop"><h2>${same?T('그래도 새로 산다면','If you buy new anyway'):T('이 사양에 맞는 맥북 보기','See MacBooks that fit')}</h2><p><b>${name}</b>${N.newer?T(' · 최신 세대 칩',' · newer-generation chip'):''} · RAM ${N.ramGB}GB · ${T('저장 공간 '+gbs(N.diskGB)+' 이상',gbs(N.diskGB)+'+ storage')}</p>${D.confident?'':`<p class="sub">${T('기록이 부족해 임시 결과 기준입니다.','Based on provisional results.')}</p>`}<p class="btns">${btns.map(([sz,u])=>link(u,(sz?sz+' ':'')+(S.button||'보러 가기'),'go')).join(' ')}</p><p class="sub">${esc(S.disclosure||'')}</p></section>`}
 m.innerHTML=`
 <p class="sub">${esc(D.machine)}</p><h1>${esc(D.headline)}</h1>
 <p class="sub">${T(`${dt(D.from,day)}부터 ${dt(D.to,day)}까지 실제로 쓴 ${hr(D.activeHours)}을 살펴봤습니다.`,`Based on ${hr(D.activeHours)} of actual use from ${dt(D.from,day)} to ${dt(D.to,day)}.`)}</p>

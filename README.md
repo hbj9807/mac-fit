@@ -43,7 +43,7 @@
 `Resources/links.json`에 주소를 넣으면 리포트에 나온다. 비워 둔 항목은 보이지 않는다. https 주소만 쓴다.
 
 - `donate.url`: 리포트 맨 아래와 바닥글의 후원 버튼. 글자는 `label`(한국어), `labelEn`(영어)
-- `shop.air`, `shop.pro`, `shop.proChip`: 추천 결과가 팬 없는 Air, 팬 있는 Pro, 상위 칩 Pro일 때 각각 보여 줄 구매 링크. 쿠팡은 국내용이라 영어 화면에서는 나오지 않는다. `shop.disclosure`는 쿠팡 파트너스 고지 문구이므로 지우지 않는다.
+- `shop.air`, `shop.pro`, `shop.proChip`: 추천 결과가 팬 없는 Air, 팬 있는 Pro, 상위 칩 Pro일 때 보여 줄 화면 크기별 구매 링크. `proChip`을 비우면 `pro`를 쓴다. 쿠팡은 국내용이라 영어 화면에서는 나오지 않는다. `shop.disclosure`는 쿠팡 파트너스 고지 문구이므로 지우지 않는다.
 
 ## 판정 기준
 
