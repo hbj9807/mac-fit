@@ -84,6 +84,14 @@ check(!enText.contains { ("가"..."힣").contains($0) }, "영어 리포트에 �
 check(r.headline == "Your next MacBook: 32GB RAM", "영어 제목: \(r.headline)")
 isKorean = true
 
+print("업데이트 확인")
+check(Updater.isNewer("1.0.1", than: "1.0.0") && Updater.isNewer("v1.10.0", than: "1.9.9") && Updater.isNewer("2", than: "1.99.99"), "더 높은 번호를 새 버전으로 본다")
+check(!Updater.isNewer("1.0.0", than: "1.0.0") && !Updater.isNewer("v1.0", than: "1.0.0") && !Updater.isNewer("1.0.0", than: "1.0.1"), "같거나 낮은 번호는 무시한다")
+check(Updater.parse(Data(#"{"tag_name":"v1.2.0","html_url":"https://github.com/hbj9807/mac-fit/releases/tag/v1.2.0"}"#.utf8))?.version == "1.2.0", "GitHub 응답에서 번호를 꺼낸다")
+check(Updater.parse(Data(#"{"tag_name":"v9.0.0","prerelease":true}"#.utf8)) == nil, "미리보기 릴리스는 알리지 않는다")
+check(Updater.parse(Data(#"{"tag_name":"v9.0.0","html_url":"https://evil.example/x"}"#.utf8)) == nil, "GitHub 바깥 주소는 열지 않는다")
+check(Updater.parse(Data("not json".utf8)) == nil, "깨진 응답은 무시한다")
+
 print("RAM 부족")
 r = Gen(demandGB: 22, tight: 0.12).report()
 check(level(r, "ram") == .bad && spec(r, "RAM") == "32GB", "22GB 필요하면 32GB")

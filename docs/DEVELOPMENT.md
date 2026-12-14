@@ -19,6 +19,14 @@
 - 앱 화면은 반드시 `open`으로 실행한다. 터미널에서 실행 파일을 직접 켜면 macOS가 메뉴 막대 아이콘을 그 터미널 앱의 것으로 묶고, 터미널 앱이 메뉴 막대에서 차단돼 있으면 MacFit 아이콘도 숨는다.
 - `./build.sh test build`는 `build/sample.html`(한국어)과 `build/sample_en.html`(영어)을 만든다.
 - README 그림은 예시 리포트를 Chrome 헤드리스로 찍은 것이다(`--window-size=900,915 --force-device-scale-factor=2`, 밝은 화면).
+- 부분 그림(`docs/report-{verdicts,compare,when,slow}-{en,ko}.png`)은 `./build.sh test build` 뒤 `python3 docs/shoot.py build docs <임시폴더>`로 다시 찍는다. 예시 데이터가 단조로워 시간대 표와 RAM 분포는 넣지 않았다.
+
+## 업데이트 알림
+
+- `Sources/Update.swift`가 `api.github.com/repos/hbj9807/mac-fit/releases/latest`의 `tag_name`을 Info.plist 번호와 자리별 숫자로 비교한다.
+- 하루 한 번(켠 지 2분 뒤부터, 1시간마다 하루 지났는지 확인) 묻고, 새 번호마다 알림은 한 번만 보낸다. 메뉴에 "새 버전 받기"가 생긴다.
+- 그래서 **릴리스 태그는 반드시 `vX.Y.Z`**로 만들고, 시험용은 `--prerelease`로 올린다(미리보기는 알리지 않는다).
+- 실제 응답 확인: `/Applications/MacFit.app/Contents/MacOS/MacFit --check-update`
 
 ## 배포
 

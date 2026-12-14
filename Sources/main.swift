@@ -31,13 +31,17 @@ func consentText() -> String {
         기록하지 않는 것: 창 제목, 방문한 사이트, 입력 내용, 파일 이름
 
         기록은 이 맥북에만 저장되고 인터넷으로 보내지 않습니다. 메뉴 막대에서 언제든 멈추거나 지울 수 있습니다.
+
+        업데이트 확인을 위해 하루 한 번 GitHub에 최신 버전 번호만 물어봅니다. 메뉴에서 끌 수 있습니다.
         """, """
         MacFit takes a snapshot every 30 seconds to work out what your next MacBook needs.
 
         Recorded: app names, CPU, GPU and RAM use, heat level, storage used
         Never recorded: window titles, websites, what you type, file names
 
-        Everything stays on this Mac and nothing is sent over the internet. You can pause or erase it anytime from the menu bar.
+        Your records stay on this Mac and are never sent anywhere. You can pause or erase them anytime from the menu bar.
+
+        Once a day MacFit asks GitHub for the latest version number, so it can tell you about updates. You can turn this off in the menu.
         """)
 }
 
@@ -51,7 +55,10 @@ final class LangPick: NSObject {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     private var item: NSStatusItem!
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private var pauseItem: NSMenuItem!, loginItem: NSMenuItem!
+    private var pauseItem: NSMenuItem!, loginItem: NSMenuItem!, autoUpdateItem: NSMenuItem!
+    private var newRelease: Updater.Release?          // 메인 스레드에서만 접근
+    private var updateTimer: Timer?
+    private var autoUpdate: Bool { UserDefaults.standard.object(forKey: "autoUpdate") as? Bool ?? true }
     private let db = DispatchQueue(label: "macfit.db", qos: .utility)
     private var store: Store!
     private var collector: Collector!
@@ -79,8 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         if ProcessInfo.processInfo.environment["MACFIT_MENU_TEST"] == "1" {
             let keep = isKorean
             for _ in 0..<6 { isKorean.toggle(); buildMenu() }
+            newRelease = Updater.Release(version: "9.9.9", page: Updater.releasesPage); buildMenu()
+            let upd = item.menu?.items.contains { $0.title.contains("9.9.9") } ?? false
+            newRelease = nil
             isKorean = keep; buildMenu()
-            let ok = item.menu?.items.first === status && item.button != nil
+            let ok = item.menu?.items.first === status && item.button != nil && upd
             try? "menu ok=\(ok) items=\(item.menu?.items.count ?? 0)".write(toFile: NSTemporaryDirectory() + "macfit-menu-test.txt", atomically: true, encoding: .utf8)
             NSApp.terminate(nil); return
         }
@@ -101,6 +111,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             }
         }
         collector.start()
+        // 켠 직후에는 조용히 있다가, 그 뒤로 한 시간마다 하루가 지났는지 보고 확인한다.
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.autoCheck() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in self?.autoCheck() }
     }
     private func saved(_ err: String?) {
         DispatchQueue.main.async { self.lastError = err; if err == nil { self.lastSaved = Date() } }
@@ -122,7 +135,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
-        DispatchQueue.main.async { self.openReport(); done() }
+        let id = r.notification.request.identifier
+        DispatchQueue.main.async {
+            if id == "update" { NSWorkspace.shared.open(self.newRelease?.page ?? Updater.releasesPage) } else { self.openReport() }
+            done()
+        }
     }
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
                                 withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -181,7 +198,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         func add(_ t: String, _ s: Selector) -> NSMenuItem {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; m.addItem(i); return i
         }
-        m.addItem(status); m.addItem(.separator())
+        m.addItem(status)
+        if let r = newRelease {
+            _ = add(L("새 버전 \(r.version) 받기…", "Get Version \(r.version)…"), #selector(openUpdate))
+        }
+        m.addItem(.separator())
         _ = add(L("리포트 보기", "Open Report"), #selector(openReport))
         let send = NSMenuItem(title: L("리포트 보내기", "Send Report"), action: nil, keyEquivalent: ""), sub = NSMenu()
         for (t, a) in [(L("맥으로 (펼쳐 볼 수 있는 파일)…", "To a Mac (interactive file)…"), #selector(sendToMac)),
@@ -195,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         _ = add(L("기록 모두 지우기…", "Erase All Records…"), #selector(wipe))
         m.addItem(.separator())
         m.addItem(NSMenuItem(title: L("버전", "Version") + " \(appVersion)", action: nil, keyEquivalent: ""))
+        _ = add(L("업데이트 확인…", "Check for Updates…"), #selector(checkUpdateNow))
+        autoUpdateItem = add(L("자동으로 업데이트 확인", "Check for Updates Automatically"), #selector(toggleAutoUpdate))
         _ = add(L("종료", "Quit"), #selector(quit))
         m.addItem(.separator())
         let langItem = NSMenuItem(title: "Language / 언어", action: nil, keyEquivalent: ""), lm = NSMenu()
@@ -222,6 +245,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         status.title = statusText()
         pauseItem.title = paused ? L("기록 다시 시작", "Resume Recording") : L("기록 멈추기", "Pause Recording")
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        autoUpdateItem.state = autoUpdate ? .on : .off
+    }
+
+    // MARK: 업데이트
+    /// 하루에 한 번만 묻는다. 새 버전마다 알림은 한 번만 보낸다.
+    private func autoCheck() {
+        let d = UserDefaults.standard, now = Date().timeIntervalSince1970
+        guard autoUpdate, now - d.double(forKey: "lastUpdateCheck") > 86400 else { return }
+        d.set(now, forKey: "lastUpdateCheck")
+        Updater.fetch { res in
+            guard case .success(let r) = res else { return }
+            DispatchQueue.main.async {
+                guard Updater.isNewer(r.version, than: Updater.current) else { self.setRelease(nil); return }
+                self.setRelease(r)
+                guard d.string(forKey: "notifiedVersion") != r.version else { return }
+                d.set(r.version, forKey: "notifiedVersion")
+                let c = UNMutableNotificationContent()
+                c.title = L("MacFit 새 버전 \(r.version)이 나왔어요", "MacFit \(r.version) is available")
+                c.body = L("눌러서 내려받으세요. 지금 쓰는 버전은 \(Updater.current)입니다.",
+                           "Click to download it. You have \(Updater.current).")
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update", content: c, trigger: nil))
+            }
+        }
+    }
+    private func setRelease(_ r: Updater.Release?) {
+        guard r?.version != newRelease?.version else { return }
+        newRelease = r; buildMenu()
+    }
+    @objc private func checkUpdateNow() {
+        Updater.fetch { res in
+            DispatchQueue.main.async {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
+                switch res {
+                case .failure(let e):
+                    self.alert(L("업데이트를 확인하지 못했습니다", "Couldn't check for updates"),
+                               L("인터넷 연결을 확인하고 다시 시도해 주세요.", "Check your internet connection and try again.") + "\n\(e.localizedDescription)")
+                case .success(let r) where Updater.isNewer(r.version, than: Updater.current):
+                    self.setRelease(r)
+                    let a = NSAlert()
+                    a.messageText = L("새 버전 \(r.version)이 있습니다", "Version \(r.version) is available")
+                    a.informativeText = L("지금 쓰는 버전은 \(Updater.current)입니다. 내려받은 새 앱을 응용 프로그램 폴더에 덮어쓰면 기록은 그대로 남습니다.",
+                                          "You have \(Updater.current). Replace the app in Applications with the new one; your records are kept.")
+                    a.addButton(withTitle: L("내려받기", "Download"))
+                    a.addButton(withTitle: L("나중에", "Later")).keyEquivalent = "\u{1b}"
+                    NSApp.activate(ignoringOtherApps: true)
+                    if a.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(r.page) }
+                case .success:
+                    self.setRelease(nil)
+                    self.alert(L("최신 버전입니다", "You're up to date"),
+                               L("MacFit \(Updater.current)이 가장 새 버전입니다.", "MacFit \(Updater.current) is the newest version."))
+                }
+            }
+        }
+    }
+    @objc private func openUpdate() { NSWorkspace.shared.open(newRelease?.page ?? Updater.releasesPage) }
+    @objc private func toggleAutoUpdate() {
+        UserDefaults.standard.set(!autoUpdate, forKey: "autoUpdate")
+        if autoUpdate { UserDefaults.standard.removeObject(forKey: "lastUpdateCheck"); autoCheck() }
     }
 
     /// 켜져 있을 때 앱을 다시 열면 상태 창을 띄운다. 메뉴 막대 아이콘이 숨겨져 있어도 쓸 수 있다.
@@ -361,6 +442,16 @@ if args.count == 4, args[1] == "--collect", let sec = Double(args[2]) {
     PDFMaker().make(from: URL(fileURLWithPath: args[2]), to: URL(fileURLWithPath: args[3])) { result = .some($0) }
     while result == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
     if let e = result! { print(e.localizedDescription); exit(1) }
+} else if args.count == 2, args[1] == "--check-update" {
+    var done = false
+    Updater.fetch { r in
+        switch r {
+        case .success(let x): print("latest \(x.version) current \(Updater.current) newer \(Updater.isNewer(x.version, than: Updater.current)) \(x.page)")
+        case .failure(let e): print("failed \(e.localizedDescription)")
+        }
+        done = true
+    }
+    while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
 } else if args.count == 3, args[1] == "--iconset" {
     try IconArt.writeIconset(URL(fileURLWithPath: args[2]))
 } else if args.count == 3, args[1] == "--login" {   // status, on, off

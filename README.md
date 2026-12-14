@@ -2,9 +2,16 @@
 
 **English** · [한국어](README.ko.md)
 
-**Find out what your next MacBook actually needs, based on how you really use your Mac.**
+**Stop guessing between 16GB and 32GB. Let your own usage decide.**
 
-MacFit is a free menu bar app. Leave it running for a week or two. It quietly measures how hard you push your Mac, then gives you a plain-language report: how much RAM to buy, whether the base chip is enough, whether you need a fan, and how much storage to get.
+MacFit is a free, open-source menu bar app for Apple silicon Macs. Leave it running for a week or two while you work as usual. It quietly measures how hard you actually push your Mac, then answers the four questions that decide what you pay for a new MacBook:
+
+- **How much RAM?** Based on how often macOS really ran out, not on how full Activity Monitor looks.
+- **Base chip or Pro/Max?** Only if your CPU or GPU actually maxed out.
+- **Air or Pro?** Only if heat actually slowed you down.
+- **How much storage?** Based on how fast your disk is filling up, sized for the next three years.
+
+Everything stays on your Mac. No account, no tracking.
 
 [![Download](https://img.shields.io/github/v/release/hbj9807/mac-fit?label=Download&color=2370cd&sort=semver)](https://github.com/hbj9807/mac-fit/releases/latest)
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/hbj9807)
@@ -16,6 +23,26 @@ MacFit is a free menu bar app. Leave it running for a week or two. It quietly me
 
 Spec sheets can't tell you whether 16GB or 24GB is right for *you*. Buy too little and your Mac slows down for years; buy too much and you've wasted hundreds of dollars. MacFit answers the question with your own usage instead of guesswork.
 
+## See the report
+
+**How your Mac is doing.** Six plain questions, each with the evidence behind the answer.
+
+![How your Mac is doing](docs/report-verdicts-en.png)
+
+**Compare models.** Enter the MacBooks you are considering and see which are short, just right, or more than you need. Add prices to find the cheapest one that fits.
+
+![Compare models](docs/report-compare-en.png)
+
+**When and which apps.** RAM, CPU and GPU by hour, day, week and month, per app.
+
+![Usage by hour](docs/report-when-en.png)
+
+**Moments it likely slowed down.** Every stretch where your Mac ran short for a minute or more, and the apps that were busy.
+
+![Moments it likely slowed down](docs/report-slow-en.png)
+
+The screenshots use sample data. Your report is built from your own records.
+
 ## Download
 
 1. Download `MacFit.zip` from the [latest release](https://github.com/hbj9807/mac-fit/releases/latest) and unzip it.
@@ -24,6 +51,8 @@ Spec sheets can't tell you whether 16GB or 24GB is right for *you*. Buy too litt
 4. Click **Start Recording**. That's it.
 
 Requires an Apple silicon Mac (M1 or later) running macOS 14 Sonoma or later.
+
+**Updating:** MacFit tells you when a new version is out (or use **Check for Updates…** in the menu). Download it and replace the app in Applications. Your records are kept.
 
 ## How to use it
 
@@ -53,7 +82,8 @@ Requires an Apple silicon Mac (M1 or later) running macOS 14 Sonoma or later.
 
 - **Recorded:** app names; CPU, GPU and RAM use per app; overall usage; memory pressure and swap; heat level; Low Power Mode; storage used; whether you were using the Mac.
 - **Never recorded:** window titles, websites, what you type, file names.
-- Everything stays on your Mac in `~/Library/Application Support/MacFit/`. **Nothing is sent over the internet.**
+- Your records stay on your Mac in `~/Library/Application Support/MacFit/`. **They are never sent anywhere.**
+- The only network request: once a day MacFit asks GitHub for the latest version number to tell you about updates. It sends nothing about you or your usage. Turn it off with **Check for Updates Automatically** in the menu.
 - Detailed records are kept for 90 days, then reduced to daily totals. At 8 hours of use a day, that is about 80MB at most.
 - Pause recording or erase everything at any time from the menu.
 
