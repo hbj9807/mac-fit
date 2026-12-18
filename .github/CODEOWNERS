@@ -1,0 +1,5 @@
+# 에이전트가 자기 검사 장치를 바꾸는 파일은 항상 사람이 본다.
+/.github/   @hbj9807
+/AGENTS.md  @hbj9807
+/deploy.yml @hbj9807
+/evals/     @hbj9807

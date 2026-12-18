@@ -1,0 +1,35 @@
+name: 작업 요청
+description: 파이프라인이 처리할 작업. 목표와 완료 기준을 적어 주세요.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 목표
+      description: 무엇을 바꾸고 싶은지 한두 문장으로.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 기준
+      description: 끝났다고 볼 수 있는 확인 가능한 조건.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 범위
+      description: 건드려도 되는 파일이나 기능.
+  - type: textarea
+    id: forbid
+    attributes:
+      label: 금지사항
+      description: 건드리면 안 되는 것.
+  - type: dropdown
+    id: difficulty
+    attributes:
+      label: 난이도
+      options: ["쉬움", "보통", "어려움", "모름"]
+    validations:
+      required: true
