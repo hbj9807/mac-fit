@@ -21,6 +21,8 @@
 - README 그림은 예시 리포트를 Chrome 헤드리스로 찍은 것이다(`--window-size=900,915 --force-device-scale-factor=2`, 밝은 화면).
 - 부분 그림(`docs/report-{verdicts,compare,when,slow}-{en,ko}.png`)은 `./build.sh test build` 뒤 `python3 docs/shoot.py build docs <임시폴더>`로 다시 찍는다. 예시 데이터가 단조로워 시간대 표와 RAM 분포는 넣지 않았다.
 
+`./build.sh test`는 macOS 환경의 `swiftc`가 필요하므로 Linux에서는 실행할 수 없다. CI는 `macos-latest`에서만 자동 검사를 실행하며, `./build.sh test`로 판정 로직을 시험한 뒤 `./build.sh`로 앱을 빌드한다.
+
 ## 업데이트 알림
 
 - `Sources/Update.swift`가 `api.github.com/repos/hbj9807/mac-fit/releases/latest`의 `tag_name`을 Info.plist 번호와 자리별 숫자로 비교한다.
