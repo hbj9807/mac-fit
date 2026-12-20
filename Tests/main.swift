@@ -45,6 +45,22 @@ struct Gen {
 func spec(_ r: Report, _ k: String) -> String { r.specs.first { $0.label == k }!.value }
 func level(_ r: Report, _ k: String) -> Level { r.verdicts.first { $0.key == k }!.level }
 
+print("리포트 앱 이름 번역")
+do {
+    let originalLanguage = isKorean
+    defer { isKorean = originalLanguage }
+
+    for (name, english) in [("화면 표시(WindowServer)", "Display (WindowServer)"),
+                            ("Spotlight 색인", "Spotlight indexing"),
+                            ("macOS 시스템", "macOS system"),
+                            ("목록에 없는 앱", "목록에 없는 앱")] {
+        isKorean = true
+        check(appLabel(name) == name, "한국어 원문 유지: \(name)")
+        isKorean = false
+        check(appLabel(name) == english, "영어 표시: \(name) → \(english)")
+    }
+}
+
 print("가벼운 사용")
 var r = Gen().report()
 check(spec(r, "RAM") == "16GB" && spec(r, "칩") == "기본 칩" && spec(r, "냉각") == "팬 없어도 됨", "지금 사양 유지")
